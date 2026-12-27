@@ -105,6 +105,7 @@ class ShellState extends State<Shell> with WindowListener {
         _channelList = false;
       }
     });
+    if (next == ViewMode.docked) widget.session.library.showLatest();
     _focus.requestFocus();
     // One after another, so quick key presses can't interleave.
     _windowWork = _windowWork.then((_) async {
@@ -195,6 +196,7 @@ class ShellState extends State<Shell> with WindowListener {
       LogicalKeyboardKey.keyT: () => toggleMode(ViewMode.theatre),
       LogicalKeyboardKey.keyI: () => toggleMode(ViewMode.mini),
       LogicalKeyboardKey.keyL: _toggleChannelList,
+      LogicalKeyboardKey.keyS: player.toggleInfo,
       LogicalKeyboardKey.pageDown: player.playNext,
       LogicalKeyboardKey.pageUp: player.playPrevious,
       LogicalKeyboardKey.escape: _back,
@@ -218,6 +220,31 @@ class ShellState extends State<Shell> with WindowListener {
       ),
     ),
   );
+
+  List<Widget> _browsers = const [];
+  double? _browsersSide;
+
+  /// The same widgets until the width changes. Building new ones on every
+  /// player change, such as a volume step, would redraw all three sections and
+  /// make the video stutter; what they need from the player, they listen to.
+  List<Widget> _browsersFor(double side) {
+    if (_browsersSide != side) {
+      _browsersSide = side;
+      _browsers = [
+        for (final k in Kind.values)
+          Browser(
+            kind: k,
+            session: widget.session,
+            player: player,
+            onPlay: _play,
+            searchFocus: _search[k]!,
+            onLeaveSearch: _focus.requestFocus,
+            sideWidth: k == Kind.live ? side : 0,
+          ),
+      ];
+    }
+    return _browsers;
+  }
 
   Widget _layout(Size size) {
     final docked = mode == ViewMode.docked;
@@ -253,18 +280,7 @@ class ShellState extends State<Shell> with WindowListener {
                         Expanded(
                           child: IndexedStack(
                             index: _kind.index,
-                            children: [
-                              for (final k in Kind.values)
-                                Browser(
-                                  kind: k,
-                                  session: widget.session,
-                                  player: player,
-                                  onPlay: _play,
-                                  searchFocus: _search[k]!,
-                                  onLeaveSearch: _focus.requestFocus,
-                                  sideWidth: k == Kind.live ? side : 0,
-                                ),
-                            ],
+                            children: _browsersFor(side),
                           ),
                         ),
                       ],
@@ -464,6 +480,7 @@ class ShellState extends State<Shell> with WindowListener {
       ('← →', 'Seek 10 s'),
       ('PgUp PgDn', 'Change channel'),
       ('L', 'Channel list'),
+      ('S', 'Playback info'),
       ('Ctrl F', 'Search'),
     ];
     return ColoredBox(

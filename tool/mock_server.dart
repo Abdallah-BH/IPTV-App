@@ -23,6 +23,10 @@ class MockServer {
   final dead = <String>{};
   int openStreams = 0;
 
+  /// When set, live video arrives in chunks this far apart, as it does from
+  /// providers that relay a segmented source.
+  Duration? chunkEvery;
+
   /// How long the big, all-categories lists take.
   Duration fullListDelay = Duration.zero;
 
@@ -126,13 +130,42 @@ class MockServer {
     if (dropOnce.remove(id)) Timer(const Duration(seconds: 2), p.kill);
     unawaited(res.done.then((_) => p.kill(), onError: (_) => p.kill()));
     try {
-      await res.addStream(p.stdout);
+      final every = chunkEvery;
+      await res.addStream(every == null ? p.stdout : _chunks(p.stdout, every));
       await res.close();
     } finally {
       p.kill();
       _encoders.remove(p);
       openStreams--;
     }
+  }
+
+  static Stream<List<int>> _chunks(Stream<List<int>> source, Duration every) {
+    final out = StreamController<List<int>>();
+    final held = BytesBuilder(copy: false);
+    // By turns a little early and a little late, like a real network.
+    final jitter = every ~/ 8;
+    late Timer timer;
+    void next(int n) =>
+        timer = Timer(every + (n.isEven ? -jitter : jitter), () {
+          out.add(held.takeBytes());
+          next(n + 1);
+        });
+    next(0);
+    final sub = source.listen(
+      held.add,
+      onDone: () {
+        timer.cancel();
+        out
+          ..add(held.takeBytes())
+          ..close();
+      },
+    );
+    out.onCancel = () {
+      timer.cancel();
+      return sub.cancel();
+    };
+    return out.stream;
   }
 
   Future<void> _file(HttpRequest req) async {

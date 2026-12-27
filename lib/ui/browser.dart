@@ -373,7 +373,7 @@ class _BrowserState extends State<Browser> {
       );
     }
     return ListenableBuilder(
-      listenable: widget.player,
+      listenable: widget.player.listState,
       builder: (_, _) => ListView.builder(
         key: key,
         itemExtent: 52,

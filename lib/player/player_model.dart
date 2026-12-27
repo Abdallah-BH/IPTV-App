@@ -67,6 +67,23 @@ class PlayerModel extends ChangeNotifier {
   /// Keys of what failed every attempt; one leaves again once it plays.
   final Set<String> notWorking = {};
 
+  bool showInfo = false;
+
+  /// Changes only when a channel list has something new to show, unlike this
+  /// model, which also reports things like every volume step.
+  final listState = ValueNotifier<(String?, int)>((null, 0));
+
+  @override
+  void notifyListeners() {
+    listState.value = (current?.key, notWorking.length);
+    super.notifyListeners();
+  }
+
+  void toggleInfo() {
+    showInfo = !showInfo;
+    notifyListeners();
+  }
+
   /// Which reconnect attempt is under way, from 1 to [maxRetries].
   int get attempt => _retries;
 
@@ -243,7 +260,7 @@ class PlayerModel extends ChangeNotifier {
     }
     _lastPosition = position;
     if (DateTime.now().difference(_lastSaved) > const Duration(seconds: 5)) {
-      _saveProgress();
+      _saveProgress(quiet: true);
     }
   }
 
@@ -264,14 +281,14 @@ class PlayerModel extends ChangeNotifier {
     });
   }
 
-  void _saveProgress() {
+  void _saveProgress({bool quiet = false}) {
     final item = current;
     final total = player.state.duration;
     if (item == null || item.isLive || status != PlayerStatus.playing) return;
     if (total == Duration.zero || _lastPosition.inSeconds < 10) return;
     _lastSaved = DateTime.now();
     if (_lastPosition.inMilliseconds < total.inMilliseconds * 0.95) {
-      library.setProgress(item, _lastPosition, total);
+      library.setProgress(item, _lastPosition, total, quiet: quiet);
     } else {
       _markFinished(item); // Only the credits are left.
     }
@@ -383,6 +400,7 @@ class PlayerModel extends ChangeNotifier {
       unawaited(s.cancel());
     }
     unawaited(player.dispose());
+    listState.dispose();
     super.dispose();
   }
 }

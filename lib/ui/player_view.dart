@@ -9,6 +9,7 @@ import 'package:window_manager/legacy.dart';
 import '../data/settings.dart';
 import '../player/player_model.dart';
 import 'common.dart';
+import 'playback_info.dart';
 import 'settings_dialog.dart';
 import 'theme.dart';
 
@@ -42,6 +43,7 @@ class _PlayerViewState extends State<PlayerView> {
   bool _visible = true;
   bool _menuOpen = false;
   Timer? _hide;
+  Offset? _pointer;
   double? _dragging;
 
   PlayerModel get model => widget.player;
@@ -108,7 +110,13 @@ class _PlayerViewState extends State<PlayerView> {
         cursor: show || widget.channelList
             ? MouseCursor.defer
             : SystemMouseCursors.none,
-        onHover: (_) => _wake(),
+        onHover: (e) {
+          // Windows can report a mouse that did not move, for example when the
+          // pointer is hidden; that must not bring the controls back.
+          if (e.position == _pointer) return;
+          _pointer = e.position;
+          _wake();
+        },
         child: ColoredBox(
           color: Colors.black,
           child: Stack(
@@ -143,6 +151,15 @@ class _PlayerViewState extends State<PlayerView> {
                   ),
                 ),
               ),
+              if (model.showInfo && !mini)
+                Positioned(
+                  left: 14,
+                  top: 64,
+                  child: PlaybackInfo(
+                    key: ValueKey(model.current!.key),
+                    model: model,
+                  ),
+                ),
               if (model.nextIn != null) _upNext(),
               if (widget.channelList)
                 _ChannelList(model: model, onClose: widget.onChannelList),
@@ -454,6 +471,7 @@ class _PlayerViewState extends State<PlayerView> {
           ],
           child: const Text('Speed'),
         ),
+      _choice('Playback info (S)', model.showInfo, model.toggleInfo),
       _choice(
         'Remove jagged motion lines',
         model.settings.deinterlace,

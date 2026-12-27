@@ -216,6 +216,12 @@ void main() {
       expect(list, findsOneWidget);
     }
 
+    await key(LogicalKeyboardKey.keyS);
+    await wait(t, 1500);
+    expect(find.text('Dropped frames'), findsOneWidget);
+    await shot(t, '14-info');
+    await key(LogicalKeyboardKey.keyS);
+    expect(find.text('Dropped frames'), findsNothing);
     await openList();
     await shot(t, '13-list');
     await t.tapAt(const Offset(300, 400));

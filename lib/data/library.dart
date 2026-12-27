@@ -90,10 +90,24 @@ class Library extends ChangeNotifier {
 
   Progress? progressOf(Playable p) => _progress[p.key];
 
-  void setProgress(Playable p, Duration position, Duration duration) {
+  /// With [quiet], saves without redrawing any list. Used while a video plays,
+  /// where a redraw every few seconds shows up as a stutter.
+  void setProgress(
+    Playable p,
+    Duration position,
+    Duration duration, {
+    bool quiet = false,
+  }) {
     _progress[p.key] = Progress(p, position, duration, DateTime.now());
-    _changed();
+    if (quiet) {
+      _saveSoon();
+    } else {
+      _changed();
+    }
   }
+
+  /// Redraws the lists with what was saved quietly.
+  void showLatest() => notifyListeners();
 
   void clearProgress(Playable p) {
     if (_progress.remove(p.key) != null) _changed();
@@ -120,6 +134,10 @@ class Library extends ChangeNotifier {
 
   void _changed() {
     notifyListeners();
+    _saveSoon();
+  }
+
+  void _saveSoon() {
     _timer ??= Timer(const Duration(seconds: 2), flush);
   }
 
