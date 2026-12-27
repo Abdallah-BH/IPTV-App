@@ -166,6 +166,20 @@ class _PlaybackInfoState extends State<PlaybackInfo> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              if (widget.model.log case final log?)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: ListenableBuilder(
+                    listenable: log,
+                    builder: (_, _) => Text(
+                      'X  I see a stutter (${log.marks} so far)\n'
+                      'V  Steady redraw: ${log.steady ? 'on' : 'off'}\n'
+                      'B  Picture timed by: '
+                      '${log.followSound ? 'sound' : 'PC clock'}\n'
+                      'C  Copy the report',
+                    ),
+                  ),
+                ),
               for (final (label, value) in rows)
                 Row(
                   mainAxisSize: MainAxisSize.min,

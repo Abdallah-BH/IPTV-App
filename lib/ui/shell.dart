@@ -13,6 +13,7 @@ import '../api/models.dart';
 import '../data/session.dart';
 import '../data/updater.dart';
 import '../player/player_model.dart';
+import '../player/stutter_log.dart';
 import 'browser.dart';
 import 'player_view.dart';
 import 'settings_dialog.dart';
@@ -198,6 +199,12 @@ class ShellState extends State<Shell> with WindowListener {
       LogicalKeyboardKey.keyI: () => toggleMode(ViewMode.mini),
       LogicalKeyboardKey.keyL: _toggleChannelList,
       LogicalKeyboardKey.keyS: player.toggleInfo,
+      if (player.log case final log?) ...{
+        LogicalKeyboardKey.keyX: log.mark,
+        LogicalKeyboardKey.keyV: log.toggleSteady,
+        LogicalKeyboardKey.keyB: () => unawaited(log.toggleFollowSound()),
+        LogicalKeyboardKey.keyC: () => unawaited(_copyReport(log)),
+      },
       LogicalKeyboardKey.pageDown: player.playNext,
       LogicalKeyboardKey.pageUp: player.playPrevious,
       LogicalKeyboardKey.escape: _back,
@@ -245,6 +252,14 @@ class ShellState extends State<Shell> with WindowListener {
       ];
     }
     return _browsers;
+  }
+
+  Future<void> _copyReport(StutterLog log) async {
+    await Clipboard.setData(ClipboardData(text: log.report(appVersion)));
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Report copied. Paste it in the chat.')),
+    );
   }
 
   Widget _layout(Size size) {

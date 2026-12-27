@@ -10,6 +10,7 @@ import '../api/xtream.dart';
 import '../data/library.dart';
 import '../data/settings.dart';
 import 'live_window.dart';
+import 'stutter_log.dart';
 
 enum PlayerStatus { idle, opening, playing, reconnecting, failed }
 
@@ -73,7 +74,10 @@ class PlayerModel extends ChangeNotifier {
   /// Keys of what failed every attempt; one leaves again once it plays.
   final Set<String> notWorking = {};
 
-  bool showInfo = false;
+  bool get showInfo => log != null;
+
+  /// Runs only while the info panel is open.
+  StutterLog? log;
 
   /// Changes only when a channel list has something new to show, unlike this
   /// model, which also reports things like every volume step.
@@ -86,8 +90,10 @@ class PlayerModel extends ChangeNotifier {
   }
 
   void toggleInfo() {
-    showInfo = !showInfo;
+    final old = log;
+    log = old == null ? StutterLog(player) : null;
     notifyListeners();
+    old?.dispose();
   }
 
   /// Which reconnect attempt is under way, from 1 to [maxRetries].
@@ -518,6 +524,7 @@ class PlayerModel extends ChangeNotifier {
     for (final s in _subs) {
       unawaited(s.cancel());
     }
+    log?.dispose();
     unawaited(player.dispose());
     _liveTimer?.cancel();
     live.dispose();

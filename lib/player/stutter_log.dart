@@ -1,0 +1,206 @@
+import 'dart:async';
+import 'dart:io';
+import 'dart:math' as math;
+import 'dart:ui' show FramePhase;
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/scheduler.dart';
+import 'package:media_kit/media_kit.dart' hide Playable;
+
+/// Writes down, second by second, everything that could interrupt the picture,
+/// so that a stutter the viewer marks can be matched to its cause. The report
+/// holds measurements only: no titles, addresses or account details.
+class StutterLog extends ChangeNotifier {
+  StutterLog(this._player) {
+    SchedulerBinding.instance.addTimingsCallback(_onFrames);
+    _beat = Timer.periodic(const Duration(milliseconds: 5), (_) => _onBeat());
+    _second = Timer.periodic(const Duration(seconds: 1), (_) => _write());
+  }
+
+  static const _keep = 600;
+  static const _counters = {
+    'frame-drop-count': 'late',
+    'decoder-frame-drop-count': 'undecoded',
+    'vo-delayed-frame-count': 'delayed',
+    'mistimed-frame-count': 'mistimed',
+    'avsync': 'avsync',
+    'total-avsync-change': 'avfix',
+    'estimated-vf-fps': 'fps',
+    'demuxer-cache-duration': 'buffer',
+  };
+  static const _facts = [
+    'width',
+    'height',
+    'video-codec',
+    'container-fps',
+    'hwdec-current',
+    'current-ao',
+    'audio-codec',
+    'audio-params/samplerate',
+    'audio-out-params/samplerate',
+    'audio-out-params/format',
+    'video-sync',
+  ];
+
+  final Player _player;
+  final _clock = Stopwatch()..start();
+  late final Timer _beat;
+  late final Timer _second;
+  final _lines = <String>[];
+  final _factLines = <String>[];
+  bool _disposed = false;
+
+  int marks = 0;
+
+  /// Redraws at every screen refresh instead of only when the video changes.
+  bool get steady => _steady;
+  bool _steady = false;
+
+  int _lastBeat = 0;
+  int _blocked = 0;
+  int _frames = 0;
+  int _build = 0;
+  int _raster = 0;
+  int _vsyncGap = 0;
+  int _lastVsync = 0;
+  int _beats = 0;
+  double? _offset;
+  double _shiftLow = 0;
+  double _shiftHigh = 0;
+
+  String get _now => (_clock.elapsedMilliseconds / 1000).toStringAsFixed(1);
+
+  void mark() {
+    marks++;
+    _add('$_now <<<<<< STUTTER SEEN');
+    notifyListeners();
+  }
+
+  void toggleSteady() {
+    _steady = !_steady;
+    _add('$_now steady redraw ${_steady ? 'on' : 'off'}');
+    if (_steady) _nextFrame();
+    notifyListeners();
+  }
+
+  /// Whether the picture is timed by the sound card, as usual, or by the PC's
+  /// own clock.
+  bool get followSound => _followSound;
+  bool _followSound = true;
+
+  Future<void> toggleFollowSound() async {
+    _followSound = !_followSound;
+    _add('$_now picture timed by ${_followSound ? 'sound' : 'PC clock'}');
+    notifyListeners();
+    await _applySync();
+  }
+
+  Future<void> _applySync() async {
+    final native = _player.platform;
+    if (native is! NativePlayer) return;
+    await native.setProperty('video-sync', _followSound ? 'audio' : 'desync');
+  }
+
+  void _nextFrame() {
+    if (!_steady || _disposed) return;
+    SchedulerBinding.instance.scheduleFrameCallback((_) => _nextFrame());
+  }
+
+  void _onFrames(List<FrameTiming> frames) {
+    for (final f in frames) {
+      final vsync = f.timestampInMicroseconds(FramePhase.vsyncStart) ~/ 1000;
+      if (_steady && _lastVsync > 0) {
+        _vsyncGap = math.max(_vsyncGap, vsync - _lastVsync);
+      }
+      _lastVsync = vsync;
+      _frames++;
+      _build = math.max(_build, f.buildDuration.inMilliseconds);
+      _raster = math.max(_raster, f.rasterDuration.inMilliseconds);
+    }
+  }
+
+  void _onBeat() {
+    final now = _clock.elapsedMilliseconds;
+    _blocked = math.max(_blocked, now - _lastBeat);
+    _lastBeat = now;
+    if (++_beats % 4 == 0) unawaited(_followVideo());
+  }
+
+  /// Compares the video's clock with the wall clock: a difference that grows
+  /// means the picture fell behind, one that shrinks that it hurried.
+  Future<void> _followVideo() async {
+    final native = _player.platform;
+    if (native is! NativePlayer || !_player.state.playing) return;
+    final at = double.tryParse(await native.getProperty('time-pos'));
+    if (at == null) return;
+    final offset = at - _clock.elapsedMicroseconds / 1e6;
+    final shift = offset - (_offset ??= offset);
+    if (shift.abs() > 1.5) {
+      _offset = offset; // A seek or another channel.
+      return;
+    }
+    _shiftLow = math.min(_shiftLow, shift);
+    _shiftHigh = math.max(_shiftHigh, shift);
+  }
+
+  Future<void> _write() async {
+    final line = StringBuffer(
+      '$_now blocked $_blocked, frames $_frames, build $_build, '
+      'raster $_raster, vsync gap $_vsyncGap, '
+      'clock ${(_shiftLow * 1000).round()}..${(_shiftHigh * 1000).round()}',
+    );
+    _blocked = _frames = _build = _raster = _vsyncGap = 0;
+    _offset = null;
+    _shiftLow = _shiftHigh = 0;
+    final native = _player.platform;
+    if (native is NativePlayer) {
+      for (final e in _counters.entries) {
+        final value = await native.getProperty(e.key);
+        final n = double.tryParse(value);
+        final short = n == null || n == n.roundToDouble()
+            ? '${n?.round() ?? '-'}'
+            : n.toStringAsFixed(3);
+        line.write(', ${e.value} $short');
+      }
+      if (_factLines.isEmpty && _player.state.width != null) {
+        for (final name in _facts) {
+          _factLines.add('$name: ${await native.getProperty(name)}');
+        }
+      }
+    }
+    line.write(', memory ${ProcessInfo.currentRss ~/ (1024 * 1024)}');
+    if (_player.state.buffering) line.write(', BUFFERING');
+    if (!_disposed) _add('$line');
+  }
+
+  void _add(String line) {
+    _lines.add(line);
+    if (_lines.length > _keep) _lines.removeAt(0);
+  }
+
+  String report(String version) {
+    final display = PlatformDispatcher.instance.displays.firstOrNull;
+    return [
+      'IPTV App $version stutter report',
+      '${Platform.operatingSystemVersion}, '
+          '${Platform.numberOfProcessors} processors',
+      'screen ${display?.refreshRate} Hz, ${display?.size}',
+      ..._factLines,
+      'times in ms, memory in MB',
+      ..._lines,
+    ].join('\n');
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    if (!_followSound) {
+      _followSound = true;
+      unawaited(_applySync());
+    }
+    _beat.cancel();
+    _second.cancel();
+    SchedulerBinding.instance.removeTimingsCallback(_onFrames);
+    super.dispose();
+  }
+}

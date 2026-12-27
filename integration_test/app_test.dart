@@ -19,7 +19,7 @@ import 'package:iptv_app/ui/browser.dart';
 import 'package:iptv_app/ui/player_view.dart';
 import 'package:iptv_app/ui/shell.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:media_kit/media_kit.dart' show MediaKit;
+import 'package:media_kit/media_kit.dart' show MediaKit, NativePlayer;
 import 'package:window_manager/legacy.dart';
 
 import '../tool/mock_server.dart';
@@ -255,9 +255,23 @@ void main() {
     await key(LogicalKeyboardKey.keyS);
     await wait(t, 1500);
     expect(find.text('Dropped frames'), findsOneWidget);
+    await key(LogicalKeyboardKey.keyX);
+    await key(LogicalKeyboardKey.keyV);
+    await key(LogicalKeyboardKey.keyB);
+    final mpv = player(t).player.platform as NativePlayer;
+    expect(await mpv.getProperty('video-sync'), 'desync');
+    await wait(t, 2500);
     await shot(t, '14-info');
+    await key(LogicalKeyboardKey.keyC);
+    final copied = (await Clipboard.getData('text/plain'))!.text!;
+    expect(copied, contains('STUTTER SEEN'));
+    expect(copied, contains('blocked'));
+    expect(copied, isNot(contains('demo')));
+    expect(copied, isNot(contains('://')));
     await key(LogicalKeyboardKey.keyS);
     expect(find.text('Dropped frames'), findsNothing);
+    // Closing the panel ends every experiment.
+    expect(await mpv.getProperty('video-sync'), 'audio');
     await openList();
     await shot(t, '13-list');
     await t.tapAt(const Offset(300, 400));
