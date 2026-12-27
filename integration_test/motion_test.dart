@@ -28,6 +28,9 @@ void main() {
     (t) async {
       MediaKit.ensureInitialized();
       await windowManager.ensureInitialized();
+      // Without a graphics card, drawing has to be cheap to keep up at all.
+      await windowManager.setMinimumSize(const Size(400, 300));
+      await windowManager.setSize(const Size(640, 400));
       final server = await MockServer.start();
       final root = await Directory.systemTemp.createTemp('iptv_motion');
       final session = Session(
@@ -72,7 +75,10 @@ void main() {
         ('exact half', rate / 2, true),
         ('near half', rate / 2 + 0.05, false),
         ('near half', rate / 2 + 0.05, true),
-        ('near 5/6', rate * 5 / 6 + 0.016, false),
+        // Like 50 frames on 120 Hz: 2, 2, 3, 2 and 3 refreshes by turns.
+        ('near 5/12', rate * 5 / 12 + 0.02, false),
+        ('near 5/12', rate * 5 / 12 + 0.02, true),
+        // Like 50 frames on 60 Hz.
         ('near 5/6', rate * 5 / 6 + 0.016, true),
       ]) {
         await model.stop();
@@ -98,7 +104,7 @@ void main() {
         );
         note('smooth uneven at ${c.uneven.take(60).join(' ')}');
         note(
-          'smooth raw (app, frame, screen, planned, drawn) ${[for (var i = shown.length ~/ 10 * 5; i < shown.length && i < shown.length ~/ 10 * 5 + 200; i += 5) '${shown[i] - shown[0]},${shown[i + 1] - shown[1]},${shown[i + 2] - shown[2]},${shown[i + 3] - shown[3]},${shown[i + 4]}'].join(' ')}',
+          'smooth raw (app, frame, screen, planned, drawn) ${[for (var i = shown.length ~/ 10 * 5; i < shown.length && i < shown.length ~/ 10 * 5 + 100; i += 5) '${shown[i] - shown[0]},${shown[i + 1] - shown[1]},${shown[i + 2] - shown[2]},${shown[i + 3] - shown[3]},${shown[i + 4]}'].join(' ')}',
         );
         final gaps = <int, int>{};
         for (var i = 5; i < shown.length; i += 5) {
@@ -115,7 +121,7 @@ void main() {
         uneven['$name $smooth'] = c.uneven.length;
       }
       note('uneven $uneven');
-      for (final name in ['near half', 'near 5/6']) {
+      for (final name in ['near half', 'near 5/12']) {
         expect(
           uneven['$name true'],
           lessThan(uneven['$name false']! ~/ 2 + 5),
@@ -127,7 +133,7 @@ void main() {
       await t.pumpWidget(const SizedBox());
       await server.stop();
     },
-    timeout: const Timeout(Duration(minutes: 4)),
+    timeout: const Timeout(Duration(minutes: 5)),
     skip: !Platform.isWindows,
   );
 }
