@@ -193,6 +193,14 @@ void main() {
     await until(t, () => playing(t), 'playback after the drop');
     expect(server.openStreams, 1);
 
+    await t.tap(find.text('Settings'));
+    await wait(t, 400);
+    await t.tap(find.byKey(const Key('autoNext')));
+    await shot(t, '12-settings');
+    expect(player(t).settings.autoNext, isFalse);
+    await t.tap(find.text('Done'));
+    await wait(t, 400);
+
     // Typing must not trigger shortcuts.
     await until(
       t,

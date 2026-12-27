@@ -30,7 +30,7 @@ jobs:
           flutter build windows --release
           --build-name=1.0.${{ github.run_number }}
           --dart-define=APP_VERSION=1.0.${{ github.run_number }}
-          --dart-define=UPDATE_REPO=${{ vars.UPDATE_REPO }}
+          --dart-define=UPDATE_REPO=${{ github.repository }}
       - name: Installer
         shell: pwsh
         run: |
@@ -84,8 +84,9 @@ jobs:
           git clone --depth 1 -b 3.50.4 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
           echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
       - run: flutter pub get --enforce-lockfile
-      - run: flutter analyze
-      - run: flutter test
+      # Once is enough; the app suite is the slow one.
+      - if: matrix.suite == 'login_storage_test'
+        run: flutter analyze && flutter test
       - name: Install ffmpeg for the mock server
         # The real program, not Chocolatey's launcher: stopping the launcher
         # leaves the stream it started running.
@@ -95,3 +96,21 @@ jobs:
           cygpath -w "$bin" >> "$GITHUB_PATH"
       - name: Real app on Windows
         run: flutter test integration_test/${{ matrix.suite }}.dart -d windows
+
+  # Installed apps offer this as an update, so it needs a green build and tests.
+  release:
+    if: github.ref == 'refs/heads/main'
+    needs: [build, test]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: IPTV-App-Windows
+      - run: >
+          gh release create "v1.0.${{ github.run_number }}" IPTV-App-Setup.exe
+          --repo "${{ github.repository }}" --target "${{ github.sha }}"
+          --title "IPTV App 1.0.${{ github.run_number }}" --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}

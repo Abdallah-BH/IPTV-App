@@ -8,6 +8,7 @@ import 'package:media_kit_video/media_kit_video.dart';
 import '../api/models.dart';
 import '../api/xtream.dart';
 import '../data/library.dart';
+import '../data/settings.dart';
 
 enum PlayerStatus { idle, opening, playing, reconnecting, failed }
 
@@ -16,9 +17,12 @@ enum PlayerStatus { idle, opening, playing, reconnecting, failed }
 /// There is only ever one stream open, since many accounts allow just one
 /// connection.
 class PlayerModel extends ChangeNotifier {
-  PlayerModel({required this.api, required this.library, double volume = 100}) {
+  PlayerModel({
+    required this.api,
+    required this.library,
+    required this.settings,
+  }) {
     video = VideoController(player);
-    _volume = volume;
     _ready = _configure();
     _subs = [
       player.stream.completed.listen((done) {
@@ -36,6 +40,7 @@ class PlayerModel extends ChangeNotifier {
 
   final XtreamApi api;
   final Library library;
+  final Settings settings;
 
   final Player player = Player(
     configuration: const PlayerConfiguration(
@@ -55,7 +60,6 @@ class PlayerModel extends ChangeNotifier {
   Playable? current;
   List<Playable> queue = const [];
   PlayerStatus status = PlayerStatus.idle;
-  bool deinterlace = false;
 
   /// Seconds until the next episode starts, or null when not counting down.
   int? nextIn;
@@ -66,7 +70,6 @@ class PlayerModel extends ChangeNotifier {
   /// Which reconnect attempt is under way, from 1 to [maxRetries].
   int get attempt => _retries;
 
-  late double _volume;
   bool _muted = false;
   int _retries = 0;
   int _generation = 0;
@@ -77,7 +80,7 @@ class PlayerModel extends ChangeNotifier {
   DateTime _lastSaved = DateTime(0);
   bool _disposed = false;
 
-  double get volume => _volume;
+  double get volume => settings.volume;
   bool get muted => _muted;
 
   int get _index => queue.indexWhere((e) => e.key == current?.key);
@@ -99,11 +102,15 @@ class PlayerModel extends ChangeNotifier {
             'reconnect_delay_max=5',
         'user-agent': userAgent,
       };
-      for (final e in options.entries) {
+      final chosen = {
+        ...options,
+        'deinterlace': settings.deinterlace ? 'yes' : 'no',
+      };
+      for (final e in chosen.entries) {
         await native.setProperty(e.key, e.value);
       }
     }
-    await player.setVolume(_volume);
+    await player.setVolume(volume);
   }
 
   /// Plays [item]. [queue] is what next/previous step through.
@@ -174,7 +181,9 @@ class PlayerModel extends ChangeNotifier {
     }
     _stallTimer?.cancel();
     _markFinished(item);
-    if (item.kind == PlayKind.episode && hasNext) _startCountdown();
+    if (item.kind == PlayKind.episode && hasNext && settings.autoNext) {
+      _startCountdown();
+    }
   }
 
   void _markFinished(Playable item) {
@@ -326,20 +335,20 @@ class PlayerModel extends ChangeNotifier {
   }
 
   void setVolume(double v) {
-    _volume = v.clamp(0, 100);
+    settings.change((s) => s.volume = v.clamp(0, 100));
     _muted = false;
-    unawaited(player.setVolume(_volume));
+    unawaited(player.setVolume(volume));
     notifyListeners();
   }
 
   void toggleMute() {
     _muted = !_muted;
-    unawaited(player.setVolume(_muted ? 0 : _volume));
+    unawaited(player.setVolume(_muted ? 0 : volume));
     notifyListeners();
   }
 
   Future<void> setDeinterlace(bool on) async {
-    deinterlace = on;
+    settings.change((s) => s.deinterlace = on);
     notifyListeners();
     final native = player.platform;
     if (native is NativePlayer) {

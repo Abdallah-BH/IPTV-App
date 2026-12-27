@@ -1,13 +1,12 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 
 import 'api/xtream.dart';
-import 'data/library.dart';
 import 'data/session.dart';
+import 'data/settings.dart';
 import 'player/player_model.dart';
 import 'ui/login_page.dart';
 import 'ui/shell.dart';
@@ -28,9 +27,10 @@ class IptvAppState extends State<IptvApp> {
   Session? session;
   PlayerModel? player;
   bool _starting = true;
-  double _volume = 100;
 
-  File get _settings => File(p.join(widget.root.path, 'settings.json'));
+  late final settings = Settings(
+    File(p.join(widget.root.path, 'settings.json')),
+  );
 
   @override
   void initState() {
@@ -39,12 +39,7 @@ class IptvAppState extends State<IptvApp> {
   }
 
   Future<void> _restore() async {
-    try {
-      final j = jsonDecode(await _settings.readAsString()) as Map;
-      _volume = (j['volume'] as num).toDouble().clamp(0, 100);
-    } catch (_) {
-      // Defaults are fine.
-    }
+    await settings.load();
     final saved = await widget.store.read();
     if (saved != null) {
       final s = Session(XtreamApi(saved), widget.root);
@@ -84,7 +79,7 @@ class IptvAppState extends State<IptvApp> {
     if (!mounted) return s.dispose();
     setState(() {
       session = s;
-      player = PlayerModel(api: s.api, library: s.library, volume: _volume)
+      player = PlayerModel(api: s.api, library: s.library, settings: settings)
         ..liveFormats = s.account?.formats ?? const [];
       _starting = false;
     });
@@ -109,11 +104,7 @@ class IptvAppState extends State<IptvApp> {
     final pl = player;
     if (pl == null) return;
     pl.saveNow();
-    _volume = pl.volume;
-    await Future.wait([
-      session!.library.flush(),
-      writeAtomically(_settings, jsonEncode({'volume': _volume})),
-    ]);
+    await Future.wait([session!.library.flush(), settings.flush()]);
   }
 
   @override

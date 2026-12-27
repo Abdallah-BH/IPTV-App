@@ -8,6 +8,7 @@ import 'package:iptv_app/api/models.dart';
 import 'package:iptv_app/api/xtream.dart';
 import 'package:iptv_app/data/catalog.dart';
 import 'package:iptv_app/data/library.dart';
+import 'package:iptv_app/data/settings.dart';
 
 Playable episode(String id, String series) =>
     Playable(kind: PlayKind.episode, id: id, title: 'Show', seriesId: series);
@@ -59,6 +60,24 @@ void main() {
       l.removeFromContinue(episode('2', 'a'));
       expect(l.continueWatching(Kind.series), isEmpty);
     });
+  });
+
+  test('Settings survive a restart, and a damaged file', () async {
+    final file = File('${dir.path}/settings.json');
+    final a = Settings(file)
+      ..change((s) {
+        s.volume = 40;
+        s.picture = PictureSize.fill;
+        s.autoNext = false;
+      });
+    await a.flush();
+    final b = Settings(file);
+    await b.load();
+    expect((b.volume, b.picture, b.autoNext), (40, PictureSize.fill, false));
+    file.writeAsStringSync('{"volume": "loud", "picture": 3');
+    final c = Settings(file);
+    await c.load();
+    expect((c.volume, c.picture), (100, PictureSize.fit));
   });
 
   group('Catalog', () {

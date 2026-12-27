@@ -6,8 +6,10 @@ import 'package:media_kit/media_kit.dart' hide Playable;
 import 'package:media_kit_video/media_kit_video.dart';
 import 'package:window_manager/legacy.dart';
 
+import '../data/settings.dart';
 import '../player/player_model.dart';
 import 'common.dart';
+import 'settings_dialog.dart';
 import 'theme.dart';
 
 enum ViewMode { docked, theatre, fullscreen, mini }
@@ -40,7 +42,6 @@ class _PlayerViewState extends State<PlayerView> {
   bool _visible = true;
   bool _menuOpen = false;
   Timer? _hide;
-  BoxFit _fit = BoxFit.contain;
   double? _dragging;
 
   PlayerModel get model => widget.player;
@@ -75,7 +76,7 @@ class _PlayerViewState extends State<PlayerView> {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: model,
+    listenable: Listenable.merge([model, model.settings]),
     builder: (context, _) =>
         LayoutBuilder(builder: (context, box) => _build(context, box.maxWidth)),
   );
@@ -114,7 +115,11 @@ class _PlayerViewState extends State<PlayerView> {
               Video(
                 controller: model.video,
                 controls: NoVideoControls,
-                fit: _fit,
+                fit: switch (model.settings.picture) {
+                  PictureSize.fit => BoxFit.contain,
+                  PictureSize.fill => BoxFit.cover,
+                  PictureSize.stretch => BoxFit.fill,
+                },
                 // mpv draws the subtitles itself.
                 subtitleViewConfiguration: const SubtitleViewConfiguration(
                   visible: false,
@@ -429,12 +434,12 @@ class _PlayerViewState extends State<PlayerView> {
       ),
       SubmenuButton(
         menuChildren: [
-          for (final (name, fit) in const [
-            ('Fit', BoxFit.contain),
-            ('Fill and crop', BoxFit.cover),
-            ('Stretch', BoxFit.fill),
-          ])
-            _choice(name, _fit == fit, () => setState(() => _fit = fit)),
+          for (final e in pictureNames.entries)
+            _choice(
+              e.value,
+              model.settings.picture == e.key,
+              () => model.settings.change((s) => s.picture = e.key),
+            ),
         ],
         child: const Text('Picture size'),
       ),
@@ -448,8 +453,8 @@ class _PlayerViewState extends State<PlayerView> {
         ),
       _choice(
         'Remove jagged motion lines',
-        model.deinterlace,
-        () => model.setDeinterlace(!model.deinterlace),
+        model.settings.deinterlace,
+        () => model.setDeinterlace(!model.settings.deinterlace),
       ),
     ],
   );

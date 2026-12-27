@@ -15,6 +15,7 @@ import '../data/updater.dart';
 import '../player/player_model.dart';
 import 'browser.dart';
 import 'player_view.dart';
+import 'settings_dialog.dart';
 import 'theme.dart';
 import 'window.dart';
 
@@ -422,7 +423,7 @@ class ShellState extends State<Shell> with WindowListener {
           Icons.refresh,
           onTap: () => unawaited(widget.session.refresh(force: true)),
         ),
-        _railButton('Account', Icons.person_outline, onTap: _account),
+        _railButton('Settings', Icons.settings_outlined, onTap: _settings),
       ],
     ),
   );
@@ -512,67 +513,14 @@ class ShellState extends State<Shell> with WindowListener {
     );
   }
 
-  Future<void> _account() async {
-    final a = widget.session.account;
-    final e = a?.expires;
+  Future<void> _settings() async {
     final leave = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Account'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('Username: ${widget.session.api.credentials.username}'),
-            const SizedBox(height: 6),
-            Text('Status: ${a?.status ?? 'not checked yet'}'),
-            const SizedBox(height: 6),
-            Text(
-              'Expires: ${e == null ? 'no date given' : '${e.year}-${'${e.month}'.padLeft(2, '0')}-${'${e.day}'.padLeft(2, '0')}'}',
-            ),
-            if ((a?.maxConnections ?? '').isNotEmpty) ...[
-              const SizedBox(height: 6),
-              Text('Streams at once: ${a!.maxConnections}'),
-            ],
-            const Divider(height: 28),
-            ListenableBuilder(
-              listenable: _updater,
-              builder: (_, _) => Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(switch (_updater.status) {
-                    UpdateStatus.current => 'Version $appVersion, up to date',
-                    UpdateStatus.available =>
-                      'Version ${_updater.latest} is available',
-                    UpdateStatus.checking => 'Checking for updates…',
-                    UpdateStatus.failed => _updater.error!,
-                    _ => 'Version $appVersion',
-                  }),
-                  if (_updater.enabled) ...[
-                    const SizedBox(width: 12),
-                    TextButton(
-                      onPressed: () {
-                        setState(() => _updateLater = false);
-                        unawaited(_updater.check());
-                      },
-                      child: const Text('Check for updates'),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Sign out'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Close'),
-          ),
-        ],
+      builder: (_) => SettingsDialog(
+        session: widget.session,
+        player: player,
+        updater: _updater,
+        onUpdate: _update,
       ),
     );
     if (leave ?? false) await widget.onSignOut();
