@@ -36,4 +36,18 @@ void main() {
     expect(c.unevenOnScreen, isNotEmpty);
     expect(c.slide, closeTo(0.79, 0.01));
   });
+
+  test('a few hiccups do not hide the pattern', () {
+    // Every 200th frame is late for good, as when playback stalls.
+    final list = [
+      for (var f = 0; f < 1100; f++) ...[
+        (f * 6 / 5).ceil() + f ~/ 200 * 2,
+        f,
+        -1,
+        0,
+        0,
+      ],
+    ];
+    expect(Cadence(list).uneven.length, 25);
+  });
 }

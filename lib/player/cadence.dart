@@ -68,17 +68,25 @@ class Cadence {
   static List<int> _breaks(List<int> refreshes) {
     final frames = refreshes.length;
     if (frames < 30) return const [];
-    final ratio = (refreshes.last - refreshes.first) / (frames - 1);
-    // The shortest run of frames that takes a whole number of refreshes.
-    var run = 1;
-    while (run < 12 && (run * ratio - (run * ratio).round()).abs() > 0.03) {
-      run++;
+    // The pattern is the shortest run of frames that nearly always takes the
+    // same number of refreshes. An average would be off after a few hiccups.
+    var best = const <int>[];
+    for (var run = 1; run <= 12; run++) {
+      final lengths = <int, int>{};
+      for (var i = run; i < frames; i++) {
+        final length = refreshes[i] - refreshes[i - run];
+        lengths[length] = (lengths[length] ?? 0) + 1;
+      }
+      final usual = lengths.entries.reduce((a, b) => b.value > a.value ? b : a);
+      final breaks = [
+        for (var i = run; i < frames; i++)
+          if (refreshes[i] - refreshes[i - run] != usual.key) i,
+      ];
+      // A longer run counts every hiccup more often, so it has to be clearly
+      // better to be the pattern.
+      if (run == 1 || breaks.length < best.length * 0.8) best = breaks;
     }
-    final length = (run * ratio).round();
-    return [
-      for (var i = run; i < frames; i++)
-        if (refreshes[i] - refreshes[i - run] != length) i,
-    ];
+    return best;
   }
 
   @override

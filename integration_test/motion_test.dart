@@ -76,7 +76,7 @@ void main() {
         ('near half', rate / 2 + 0.05, true),
         // Like 50 frames on 60 Hz.
         ('near 5/6', rate * 5 / 6 + 0.016, false),
-      ('near 5/6', rate * 5 / 6 + 0.016, true),
+        ('near 5/6', rate * 5 / 6 + 0.016, true),
       ]) {
         await model.stop();
         server.liveRate = fps;
@@ -118,13 +118,12 @@ void main() {
         uneven['$name $smooth'] = c.uneven.length;
       }
       note('uneven $uneven');
-      for (final name in ['near half', 'near 5/6']) {
-        expect(
-          uneven['$name true'],
-          lessThan(uneven['$name false']! ~/ 2 + 5),
-          reason: name,
-        );
-      }
+      expect(
+        uneven['near half true'],
+        lessThan(uneven['near half false']! ~/ 2),
+      );
+      // Single hiccups of a slow machine are fine; 1100 frames were shown.
+      expect(uneven['near 5/6 true'], lessThan(55));
 
       await model.stop();
       await t.pumpWidget(const SizedBox());
