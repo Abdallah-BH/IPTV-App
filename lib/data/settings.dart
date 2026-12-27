@@ -23,6 +23,9 @@ class Settings extends ChangeNotifier {
   /// Whether the graphics card decodes video, where it can.
   bool graphicsDecoding = true;
 
+  /// Adds the stutter recorder to the playback info panel.
+  bool stutterRecorder = false;
+
   /// Seconds of live TV to collect before a channel starts.
   int liveBuffer = 0;
   static const liveBufferChoices = [0, 2, 5, 10];
@@ -35,6 +38,7 @@ class Settings extends ChangeNotifier {
       if (j['deinterlace'] case final bool v) deinterlace = v;
       if (j['autoNext'] case final bool v) autoNext = v;
       if (j['graphicsDecoding'] case final bool v) graphicsDecoding = v;
+      if (j['stutterRecorder'] case final bool v) stutterRecorder = v;
       if (j['liveBuffer'] case final int v when liveBufferChoices.contains(v)) {
         liveBuffer = v;
       }
@@ -61,6 +65,7 @@ class Settings extends ChangeNotifier {
         'deinterlace': deinterlace,
         'autoNext': autoNext,
         'liveBuffer': liveBuffer,
+        'stutterRecorder': stutterRecorder,
         'graphicsDecoding': graphicsDecoding,
       }),
     );

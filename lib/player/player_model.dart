@@ -74,9 +74,10 @@ class PlayerModel extends ChangeNotifier {
   /// Keys of what failed every attempt; one leaves again once it plays.
   final Set<String> notWorking = {};
 
-  bool get showInfo => log != null;
+  bool showInfo = false;
 
-  /// Runs only while the info panel is open.
+  /// A debugging tool: runs only while the info panel is open and the recorder
+  /// is on in the settings.
   StutterLog? log;
 
   /// Changes only when a channel list has something new to show, unlike this
@@ -90,10 +91,21 @@ class PlayerModel extends ChangeNotifier {
   }
 
   void toggleInfo() {
+    showInfo = !showInfo;
+    _updateLog();
+  }
+
+  void setStutterRecorder(bool on) {
+    settings.change((s) => s.stutterRecorder = on);
+    _updateLog();
+  }
+
+  void _updateLog() {
+    final wanted = showInfo && settings.stutterRecorder;
     final old = log;
-    log = old == null ? StutterLog(player) : null;
+    if (wanted != (old != null)) log = wanted ? StutterLog(player) : null;
     notifyListeners();
-    old?.dispose();
+    if (!wanted) old?.dispose();
   }
 
   /// Which reconnect attempt is under way, from 1 to [maxRetries].

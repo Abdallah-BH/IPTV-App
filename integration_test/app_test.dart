@@ -255,6 +255,11 @@ void main() {
     await key(LogicalKeyboardKey.keyS);
     await wait(t, 1500);
     expect(find.text('Dropped frames'), findsOneWidget);
+    // The recorder is a debugging tool, off unless chosen in the settings.
+    expect(find.textContaining('I see a stutter'), findsNothing);
+    player(t).setStutterRecorder(true);
+    await wait(t, 300);
+    expect(find.textContaining('I see a stutter'), findsOneWidget);
     await key(LogicalKeyboardKey.keyX);
     await key(LogicalKeyboardKey.keyV);
     await key(LogicalKeyboardKey.keyB);

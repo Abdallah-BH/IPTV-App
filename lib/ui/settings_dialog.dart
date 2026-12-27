@@ -122,6 +122,17 @@ class SettingsDialog extends StatelessWidget {
               ),
               _heading('App'),
               _row(
+                'Stutter recorder (debugging)',
+                Switch(
+                  key: const Key('stutterRecorder'),
+                  value: player.settings.stutterRecorder,
+                  onChanged: player.setStutterRecorder,
+                ),
+                help:
+                    'Adds keys to the playback info panel (S) to record what '
+                    'happens around a stutter.',
+              ),
+              _row(
                 switch (updater.status) {
                   UpdateStatus.current => 'Version $appVersion, up to date',
                   UpdateStatus.available =>

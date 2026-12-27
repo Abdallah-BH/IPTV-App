@@ -71,13 +71,21 @@ void main() {
         s.autoNext = false;
         s.liveBuffer = 5;
         s.graphicsDecoding = false;
+        s.stutterRecorder = true;
       });
     await a.flush();
     final b = Settings(file);
     await b.load();
     expect(
-      (b.volume, b.picture, b.autoNext, b.liveBuffer, b.graphicsDecoding),
-      (40, PictureSize.fill, false, 5, false),
+      (
+        b.volume,
+        b.picture,
+        b.autoNext,
+        b.liveBuffer,
+        b.graphicsDecoding,
+        b.stutterRecorder,
+      ),
+      (40, PictureSize.fill, false, 5, false, true),
     );
     file.writeAsStringSync('{"volume": "loud", "picture": 3');
     final c = Settings(file);
