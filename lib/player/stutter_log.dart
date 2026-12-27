@@ -7,11 +7,13 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:media_kit/media_kit.dart' hide Playable;
 
+import 'cadence.dart';
+
 /// Writes down, second by second, everything that could interrupt the picture,
 /// so that a stutter the viewer marks can be matched to its cause. The report
 /// holds measurements only: no titles, addresses or account details.
 class StutterLog extends ChangeNotifier {
-  StutterLog(this._player) {
+  StutterLog(this._player, this._takeCadence) {
     SchedulerBinding.instance.addTimingsCallback(_onFrames);
     _beat = Timer.periodic(const Duration(milliseconds: 5), (_) => _onBeat());
     _second = Timer.periodic(const Duration(seconds: 1), (_) => _write());
@@ -43,6 +45,11 @@ class StutterLog extends ChangeNotifier {
   ];
 
   final Player _player;
+  final Future<(double, List<int>)> Function() _takeCadence;
+
+  // The last ten seconds of what the screen showed.
+  final _shown = <List<int>>[];
+  double _refreshRate = 0;
   final _clock = Stopwatch()..start();
   late final Timer _beat;
   late final Timer _second;
@@ -83,23 +90,8 @@ class StutterLog extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Whether the picture is timed by the sound card, as usual, or by the PC's
-  /// own clock.
-  bool get followSound => _followSound;
-  bool _followSound = true;
-
-  Future<void> toggleFollowSound() async {
-    _followSound = !_followSound;
-    _add('$_now picture timed by ${_followSound ? 'sound' : 'PC clock'}');
-    notifyListeners();
-    await _applySync();
-  }
-
-  Future<void> _applySync() async {
-    final native = _player.platform;
-    if (native is! NativePlayer) return;
-    await native.setProperty('video-sync', _followSound ? 'audio' : 'desync');
-  }
+  /// Notes something the viewer switched.
+  void note(String what) => _add('$_now $what');
 
   void _nextFrame() {
     if (!_steady || _disposed) return;
@@ -168,6 +160,15 @@ class StutterLog extends ChangeNotifier {
         }
       }
     }
+    final (rate, shown) = await _takeCadence();
+    _refreshRate = rate;
+    _shown.add(shown);
+    if (_shown.length > 10) _shown.removeAt(0);
+    final recent = cadence([for (final s in _shown) ...s]);
+    line.write(
+      ', shown ${cadence(shown).frames}, uneven ${recent.uneven}, '
+      'skipped ${recent.skipped}',
+    );
     line.write(', memory ${ProcessInfo.currentRss ~/ (1024 * 1024)}');
     if (_player.state.buffering) line.write(', BUFFERING');
     if (!_disposed) _add('$line');
@@ -184,9 +185,9 @@ class StutterLog extends ChangeNotifier {
       'IPTV App $version stutter report',
       '${Platform.operatingSystemVersion}, '
           '${Platform.numberOfProcessors} processors',
-      'screen ${display?.refreshRate} Hz, ${display?.size}',
+      'screen ${display?.refreshRate} Hz (${_refreshRate.toStringAsFixed(4)})',
       ..._factLines,
-      'times in ms, memory in MB',
+      'times in ms, memory in MB, uneven and skipped over the last 10 s',
       ..._lines,
     ].join('\n');
   }
@@ -194,10 +195,6 @@ class StutterLog extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
-    if (!_followSound) {
-      _followSound = true;
-      unawaited(_applySync());
-    }
     _beat.cancel();
     _second.cancel();
     SchedulerBinding.instance.removeTimingsCallback(_onFrames);

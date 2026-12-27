@@ -23,6 +23,9 @@ class Settings extends ChangeNotifier {
   /// Whether the graphics card decodes video, where it can.
   bool graphicsDecoding = true;
 
+  /// Keeps video in step with the screen, on Windows.
+  bool smoothMotion = true;
+
   /// Adds the stutter recorder to the playback info panel.
   bool stutterRecorder = false;
 
@@ -38,6 +41,7 @@ class Settings extends ChangeNotifier {
       if (j['deinterlace'] case final bool v) deinterlace = v;
       if (j['autoNext'] case final bool v) autoNext = v;
       if (j['graphicsDecoding'] case final bool v) graphicsDecoding = v;
+      if (j['smoothMotion'] case final bool v) smoothMotion = v;
       if (j['stutterRecorder'] case final bool v) stutterRecorder = v;
       if (j['liveBuffer'] case final int v when liveBufferChoices.contains(v)) {
         liveBuffer = v;
@@ -66,6 +70,7 @@ class Settings extends ChangeNotifier {
         'autoNext': autoNext,
         'liveBuffer': liveBuffer,
         'stutterRecorder': stutterRecorder,
+        'smoothMotion': smoothMotion,
         'graphicsDecoding': graphicsDecoding,
       }),
     );

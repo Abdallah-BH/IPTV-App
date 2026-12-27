@@ -202,7 +202,11 @@ class ShellState extends State<Shell> with WindowListener {
       if (player.log case final log?) ...{
         LogicalKeyboardKey.keyX: log.mark,
         LogicalKeyboardKey.keyV: log.toggleSteady,
-        LogicalKeyboardKey.keyB: () => unawaited(log.toggleFollowSound()),
+        LogicalKeyboardKey.keyB: () {
+          final on = !player.settings.smoothMotion;
+          log.note('smooth motion ${on ? 'on' : 'off'}');
+          unawaited(player.setSmoothMotion(on));
+        },
         LogicalKeyboardKey.keyC: () => unawaited(_copyReport(log)),
       },
       LogicalKeyboardKey.pageDown: player.playNext,

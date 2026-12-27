@@ -19,7 +19,7 @@ import 'package:iptv_app/ui/browser.dart';
 import 'package:iptv_app/ui/player_view.dart';
 import 'package:iptv_app/ui/shell.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:media_kit/media_kit.dart' show MediaKit, NativePlayer;
+import 'package:media_kit/media_kit.dart' show MediaKit;
 import 'package:window_manager/legacy.dart';
 
 import '../tool/mock_server.dart';
@@ -263,8 +263,9 @@ void main() {
     await key(LogicalKeyboardKey.keyX);
     await key(LogicalKeyboardKey.keyV);
     await key(LogicalKeyboardKey.keyB);
-    final mpv = player(t).player.platform as NativePlayer;
-    expect(await mpv.getProperty('video-sync'), 'desync');
+    expect(player(t).settings.smoothMotion, isFalse);
+    await key(LogicalKeyboardKey.keyB);
+    expect(player(t).settings.smoothMotion, isTrue);
     await wait(t, 2500);
     await shot(t, '14-info');
     await key(LogicalKeyboardKey.keyC);
@@ -275,8 +276,6 @@ void main() {
     expect(copied, isNot(contains('://')));
     await key(LogicalKeyboardKey.keyS);
     expect(find.text('Dropped frames'), findsNothing);
-    // Closing the panel ends every experiment.
-    expect(await mpv.getProperty('video-sync'), 'audio');
     await openList();
     await shot(t, '13-list');
     await t.tapAt(const Offset(300, 400));

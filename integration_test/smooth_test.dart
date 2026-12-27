@@ -12,6 +12,7 @@ import 'package:iptv_app/api/models.dart';
 import 'package:iptv_app/api/xtream.dart';
 import 'package:iptv_app/data/session.dart';
 import 'package:iptv_app/data/settings.dart';
+import 'package:iptv_app/player/cadence.dart';
 import 'package:iptv_app/player/player_model.dart';
 import 'package:iptv_app/ui/player_view.dart';
 import 'package:iptv_app/ui/shell.dart';
@@ -162,8 +163,41 @@ void main() {
     await model.setGraphicsDecoding(false);
     expect(await mpv.getProperty('hwdec'), 'no');
 
+    // Video that slides past the refreshes of the screen, once in ten seconds.
+    // Timed by its own clock it stutters each time; in step it must not.
+    if (Platform.isWindows) {
+      await model.stop();
+      server.pictureGaps = false;
+      final (rate, _) = await model.takeCadence();
+      server.liveRate = rate / 2 + 0.05;
+      note('== sliding: screen $rate Hz, video ${server.liveRate}');
+      final uneven = <bool, int>{};
+      for (final smooth in [false, true]) {
+        await model.setSmoothMotion(smooth);
+        await model.play(live);
+        await Future<void>.delayed(const Duration(seconds: 6));
+        await model.takeCadence();
+        await Future<void>.delayed(const Duration(seconds: 25));
+        final (_, shown) = await model.takeCadence();
+        final c = cadence(shown);
+        note(
+          'smooth motion $smooth: $c, '
+          'dropped ${await mpv.getProperty('frame-drop-count')}, '
+          'mistimed ${await mpv.getProperty('mistimed-frame-count')}, '
+          'vsync ratio ${await mpv.getProperty('vsync-ratio')}, '
+          'jitter ${await mpv.getProperty('vsync-jitter')}, '
+          'display ${await mpv.getProperty('display-fps')} / '
+          '${await mpv.getProperty('estimated-display-fps')}',
+        );
+        expect(c.frames, greaterThan(600));
+        uneven[smooth] = c.uneven;
+      }
+      note('uneven $uneven');
+      expect(uneven[true], lessThan(uneven[false]! ~/ 3 + 5));
+    }
+
     await model.stop();
     await t.pumpWidget(const SizedBox());
     await server.stop();
-  }, timeout: const Timeout(Duration(minutes: 4)));
+  }, timeout: const Timeout(Duration(minutes: 6)));
 }

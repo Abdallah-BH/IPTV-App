@@ -1,3 +1,4 @@
+import 'dart:io' show Platform;
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
@@ -109,6 +110,16 @@ class SettingsDialog extends StatelessWidget {
                     'For TV channels where fast movement shows comb-like '
                     'lines. Leave off otherwise.',
               ),
+              if (Platform.isWindows)
+                _row(
+                  'Smooth motion',
+                  Switch(
+                    key: const Key('smoothMotion'),
+                    value: player.settings.smoothMotion,
+                    onChanged: player.setSmoothMotion,
+                  ),
+                  help: 'Shows video in step with the screen.',
+                ),
               _row(
                 'Decode video on the graphics card',
                 Switch(

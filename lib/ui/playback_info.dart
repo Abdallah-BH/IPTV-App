@@ -170,12 +170,12 @@ class _PlaybackInfoState extends State<PlaybackInfo> {
                 Padding(
                   padding: const EdgeInsets.only(bottom: 8),
                   child: ListenableBuilder(
-                    listenable: log,
+                    listenable: Listenable.merge([log, widget.model.settings]),
                     builder: (_, _) => Text(
                       'X  I see a stutter (${log.marks} so far)\n'
                       'V  Steady redraw: ${log.steady ? 'on' : 'off'}\n'
-                      'B  Picture timed by: '
-                      '${log.followSound ? 'sound' : 'PC clock'}\n'
+                      'B  Smooth motion: '
+                      '${widget.model.settings.smoothMotion ? 'on' : 'off'}\n'
                       'C  Copy the report',
                     ),
                   ),

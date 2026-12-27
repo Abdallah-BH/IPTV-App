@@ -29,6 +29,9 @@ class MockServer {
   /// while the sound continues.
   bool pictureGaps = false;
 
+  /// When set, live video has this many frames a second.
+  double? liveRate;
+
   /// When set, live video arrives in chunks this far apart, as it does from
   /// providers that relay a segmented source.
   Duration? chunkEvery;
@@ -135,9 +138,17 @@ class MockServer {
       ..bufferOutput = false
       ..headers.contentType = ContentType('video', 'mp2t');
     final p = await Process.start('ffmpeg', [
-      ...['-v', 'quiet', '-re', '-stream_loop', '-1'],
-      ...['-i', '${_media.path}/${pictureGaps ? 'gaps' : 'live'}.ts'],
-      ...['-c', 'copy', '-f', 'mpegts', '-'],
+      ...['-v', 'quiet', '-re'],
+      if (liveRate case final rate?) ...[
+        ...['-f', 'lavfi', '-i', 'testsrc2=s=640x360:r=$rate'],
+        ...['-c:v', 'libx264', '-preset', 'ultrafast', '-tune', 'zerolatency'],
+        ...['-g', '30', '-pix_fmt', 'yuv420p'],
+      ] else ...[
+        ...['-stream_loop', '-1'],
+        ...['-i', '${_media.path}/${pictureGaps ? 'gaps' : 'live'}.ts'],
+        ...['-c', 'copy'],
+      ],
+      ...['-f', 'mpegts', '-'],
     ]);
     _encoders.add(p);
     openStreams++;

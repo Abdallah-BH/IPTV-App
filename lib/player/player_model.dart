@@ -1,7 +1,9 @@
 import 'dart:async';
+import 'dart:io' show Platform;
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart' show MethodChannel;
 import 'package:media_kit/media_kit.dart' hide Playable;
 import 'package:media_kit_video/media_kit_video.dart';
 
@@ -103,7 +105,9 @@ class PlayerModel extends ChangeNotifier {
   void _updateLog() {
     final wanted = showInfo && settings.stutterRecorder;
     final old = log;
-    if (wanted != (old != null)) log = wanted ? StutterLog(player) : null;
+    if (wanted != (old != null)) {
+      log = wanted ? StutterLog(player, takeCadence) : null;
+    }
     notifyListeners();
     if (!wanted) old?.dispose();
   }
@@ -164,6 +168,7 @@ class PlayerModel extends ChangeNotifier {
       final chosen = {
         ...options,
         'deinterlace': settings.deinterlace ? 'yes' : 'no',
+        'video-sync': _videoSync,
       };
       for (final e in chosen.entries) {
         await native.setProperty(e.key, e.value);
@@ -217,6 +222,12 @@ class PlayerModel extends ChangeNotifier {
         buffer > 0 ? 'yes' : 'no',
       );
       // Also how much to collect again after running dry; 1 is mpv's default.
+      // Speeding 59.94 up to 60 frames is fine for a movie. Live TV would slowly
+      // use up its buffer, so there one frame is shown twice now and then.
+      await native.setProperty(
+        'video-sync-max-video-change',
+        item.isLive ? '0.01' : '1',
+      );
       await native.setProperty('cache-pause-wait', '${math.max(buffer, 1)}');
       await native.setProperty(
         'demuxer-max-bytes',
@@ -488,6 +499,37 @@ class PlayerModel extends ChangeNotifier {
   void setLiveBuffer(int seconds) {
     settings.change((s) => s.liveBuffer = seconds);
     if (current?.isLive ?? false) retryNow();
+  }
+
+  String get _videoSync => Platform.isWindows && settings.smoothMotion
+      ? 'display-resample'
+      : 'audio';
+
+  Future<void> setSmoothMotion(bool on) async {
+    settings.change((s) => s.smoothMotion = on);
+    notifyListeners();
+    final native = player.platform;
+    if (native is NativePlayer) {
+      await native.setProperty('video-sync', _videoSync);
+    }
+  }
+
+  static const _videoChannel = MethodChannel(
+    'com.alexmercerind/media_kit_video',
+  );
+
+  /// The refresh rate, and which frame was shown at which refresh since the
+  /// last call; see [cadence]. Only known on Windows.
+  Future<(double, List<int>)> takeCadence() async {
+    if (!Platform.isWindows) return (0.0, const <int>[]);
+    final r = await _videoChannel.invokeMapMethod<String, Object?>(
+      'VideoOutputManager.TakeCadence',
+      {'handle': '${await player.handle}'},
+    );
+    return (
+      (r?['refreshRate'] as double?) ?? 0,
+      (r?['shown'] as List?)?.cast<int>() ?? const <int>[],
+    );
   }
 
   static String _hwdec(bool graphicsCard) => graphicsCard ? 'auto' : 'no';

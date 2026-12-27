@@ -72,6 +72,7 @@ void main() {
         s.liveBuffer = 5;
         s.graphicsDecoding = false;
         s.stutterRecorder = true;
+        s.smoothMotion = false;
       });
     await a.flush();
     final b = Settings(file);
@@ -84,8 +85,9 @@ void main() {
         b.liveBuffer,
         b.graphicsDecoding,
         b.stutterRecorder,
+        b.smoothMotion,
       ),
-      (40, PictureSize.fill, false, 5, false, true),
+      (40, PictureSize.fill, false, 5, false, true, false),
     );
     file.writeAsStringSync('{"volume": "loud", "picture": 3');
     final c = Settings(file);

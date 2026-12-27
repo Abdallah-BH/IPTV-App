@@ -45,6 +45,12 @@ dependencies:
   http: ^1.7.0
   crypto: ^3.0.8
 
+dependency_overrides:
+  # A copy of 2.0.1 that can show video in step with the screen on Windows; see
+  # packages/media_kit_video/CHANGES.md.
+  media_kit_video:
+    path: packages/media_kit_video
+
 dev_dependencies:
   flutter_test:
     sdk: flutter
