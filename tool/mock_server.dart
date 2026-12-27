@@ -2,7 +2,8 @@
 //   dart run tool/mock_server.dart [port]      login: demo / demo
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
+import 'dart:io' hide BytesBuilder;
+import 'dart:typed_data';
 
 const channelCount = 5000;
 const movieCount = 20000;
