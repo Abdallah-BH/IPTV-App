@@ -441,7 +441,7 @@ class PlayerModel extends ChangeNotifier {
     if (range == null) return;
     final (start, end) = range;
     final lag = end - at;
-    if (_liveFitted && lag < 0.4) {
+    if (_liveFitted && lag < 0.2) {
       // Too little left to run ahead of the channel at all.
       _liveFitted = false;
       unawaited(native.setProperty('video-sync-max-video-change', '0'));

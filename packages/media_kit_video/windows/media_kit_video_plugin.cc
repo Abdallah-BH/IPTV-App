@@ -209,7 +209,9 @@ void MediaKitVideoPlugin::HandleMethodCall(
         {flutter::EncodableValue("refreshRate"),
          flutter::EncodableValue(cadence.first)},
         {flutter::EncodableValue("shown"),
-         flutter::EncodableValue(cadence.second)},
+         // Flutter cannot read an empty list of numbers at the end.
+         cadence.second.empty() ? flutter::EncodableValue()
+                                : flutter::EncodableValue(cadence.second)},
     }));
   } else if (method_call.method_name().compare("Utils.EnterNativeFullscreen") ==
              0) {
