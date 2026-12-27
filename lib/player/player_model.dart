@@ -1,0 +1,363 @@
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:flutter/foundation.dart';
+import 'package:media_kit/media_kit.dart' hide Playable;
+import 'package:media_kit_video/media_kit_video.dart';
+
+import '../api/models.dart';
+import '../api/xtream.dart';
+import '../data/library.dart';
+
+enum PlayerStatus { idle, opening, playing, reconnecting, failed }
+
+/// Owns the single video player and everything that keeps a stream running.
+///
+/// There is only ever one stream open, since many accounts allow just one
+/// connection.
+class PlayerModel extends ChangeNotifier {
+  PlayerModel({required this.api, required this.library, double volume = 100}) {
+    video = VideoController(player);
+    _volume = volume;
+    _ready = _configure();
+    _subs = [
+      player.stream.completed.listen((done) {
+        if (done) _onEnded();
+      }),
+      player.stream.error.listen(_onError),
+      player.stream.position.listen(_onPosition),
+      player.stream.buffering.listen(_onBuffering),
+    ];
+  }
+
+  static const _maxRetries = 6;
+  static const _stallLimit = Duration(seconds: 20);
+  static const _nextDelay = 8;
+
+  final XtreamApi api;
+  final Library library;
+
+  final Player player = Player(
+    configuration: const PlayerConfiguration(
+      title: 'IPTV App',
+      bufferSize: 64 * 1024 * 1024,
+      // Lets mpv draw every subtitle type, picture-based ones included.
+      libass: true,
+    ),
+  );
+  late final VideoController video;
+  late final Future<void> _ready;
+  late final List<StreamSubscription<Object?>> _subs;
+
+  /// Set from the account: formats the server allows for live streams.
+  List<String> liveFormats = const [];
+
+  Playable? current;
+  List<Playable> queue = const [];
+  PlayerStatus status = PlayerStatus.idle;
+  bool deinterlace = false;
+
+  /// Seconds until the next episode starts, or null when not counting down.
+  int? nextIn;
+
+  late double _volume;
+  bool _muted = false;
+  int _retries = 0;
+  int _generation = 0;
+  Timer? _retryTimer;
+  Timer? _stallTimer;
+  Timer? _nextTimer;
+  Duration _lastPosition = Duration.zero;
+  DateTime _lastSaved = DateTime(0);
+  bool _disposed = false;
+
+  double get volume => _volume;
+  bool get muted => _muted;
+
+  int get _index => queue.indexWhere((e) => e.key == current?.key);
+  bool get hasNext => _index >= 0 && _index < queue.length - 1;
+  bool get hasPrevious => _index > 0;
+  Playable? get nextItem => hasNext ? queue[_index + 1] : null;
+
+  Future<void> _configure() async {
+    final native = player.platform;
+    if (native is NativePlayer) {
+      const options = {
+        // mpv's disk cache only grows while a stream is open, so hours of
+        // live TV would fill the drive. Keep the bounded memory buffer only.
+        'cache-on-disk': 'no',
+        'network-timeout': '15',
+        'demuxer-readahead-secs': '20',
+        'stream-lavf-o':
+            'reconnect=1,reconnect_streamed=1,reconnect_on_network_error=1,'
+            'reconnect_delay_max=5',
+        'user-agent': userAgent,
+      };
+      for (final e in options.entries) {
+        await native.setProperty(e.key, e.value);
+      }
+    }
+    await player.setVolume(_volume);
+  }
+
+  /// Plays [item]. [queue] is what next/previous step through.
+  Future<void> play(
+    Playable item, {
+    List<Playable>? queue,
+    bool fromStart = false,
+  }) async {
+    _saveProgress();
+    _cancelNext();
+    current = item;
+    if (queue != null) this.queue = queue;
+    if (_index < 0) this.queue = [item];
+    _retries = 0;
+    final saved = fromStart ? null : library.progressOf(item)?.position;
+    _lastPosition = item.isLive ? Duration.zero : (saved ?? Duration.zero);
+    status = PlayerStatus.opening;
+    notifyListeners();
+    await _open();
+  }
+
+  Future<void> _open() async {
+    final item = current;
+    if (item == null) return;
+    final gen = ++_generation;
+    _retryTimer?.cancel();
+    _stallTimer?.cancel();
+    await _ready;
+    if (gen != _generation || _disposed) return;
+    // A server that is quiet from the start never reports buffering.
+    _armStallTimer();
+    await player.open(
+      Media(
+        api.streamUrl(item, liveFormat: _liveFormat()),
+        start: _lastPosition > Duration.zero ? _lastPosition : null,
+      ),
+    );
+  }
+
+  /// MPEG-TS starts fastest; every other retry tries HLS if it is allowed.
+  String _liveFormat() {
+    final ts = liveFormats.isEmpty || liveFormats.contains('ts');
+    final hls = liveFormats.isEmpty || liveFormats.contains('m3u8');
+    if (ts && hls) return _retries.isOdd ? 'm3u8' : 'ts';
+    return hls ? 'm3u8' : 'ts';
+  }
+
+  void _onError(String message) {
+    // mpv also reports harmless decoder noise here; only a failed open is
+    // final. The text holds the stream URL (and so the login): never show it.
+    if (message.startsWith('Failed to open') ||
+        message.startsWith('Failed to recognize')) {
+      _retry();
+    }
+  }
+
+  void _onEnded() {
+    final item = current;
+    if (item == null || status == PlayerStatus.reconnecting) return;
+    final total = player.state.duration;
+    final finished =
+        !item.isLive &&
+        total > Duration.zero &&
+        _lastPosition.inMilliseconds >= total.inMilliseconds * 0.95;
+    if (!finished) {
+      _retry(); // A live stream has no end, and a movie stopped half way.
+      return;
+    }
+    _stallTimer?.cancel();
+    library.clearProgress(item);
+    final next = nextItem;
+    if (item.kind == PlayKind.episode && next != null) {
+      // Keeps the series in Continue watching, now at the next episode.
+      if (library.progressOf(next) == null) {
+        library.setProgress(next, Duration.zero, Duration.zero);
+      }
+      _startCountdown();
+    }
+  }
+
+  void _retry() {
+    if (_disposed || current == null || (_retryTimer?.isActive ?? false)) {
+      return;
+    }
+    _stallTimer?.cancel();
+    if (_retries >= _maxRetries) {
+      status = PlayerStatus.failed;
+      unawaited(player.stop());
+      notifyListeners();
+      return;
+    }
+    status = PlayerStatus.reconnecting;
+    notifyListeners();
+    final wait = Duration(milliseconds: 500 * math.pow(2, _retries).toInt());
+    _retries++;
+    _retryTimer = Timer(wait, _open);
+  }
+
+  void retryNow() {
+    if (current == null) return;
+    _retries = 0;
+    status = PlayerStatus.opening;
+    notifyListeners();
+    unawaited(_open());
+  }
+
+  void _onPosition(Duration position) {
+    final item = current;
+    // Zero is what a closing or opening file reports, not progress.
+    if (item == null || position == Duration.zero) return;
+    if (status == PlayerStatus.opening || status == PlayerStatus.reconnecting) {
+      if (_retryTimer?.isActive ?? false) return;
+      status = PlayerStatus.playing;
+      if (!player.state.buffering) _stallTimer?.cancel();
+      notifyListeners();
+    }
+    if (position - _lastPosition > const Duration(seconds: 10)) _retries = 0;
+    if (item.isLive) {
+      // Seconds of steady playback earn the retry budget back.
+      if (position.inSeconds > 10 && _retries > 0) _retries = 0;
+      return;
+    }
+    _lastPosition = position;
+    if (DateTime.now().difference(_lastSaved) > const Duration(seconds: 5)) {
+      _saveProgress();
+    }
+  }
+
+  void _onBuffering(bool buffering) {
+    if (buffering && current != null) {
+      _armStallTimer();
+    } else if (status == PlayerStatus.playing) {
+      _stallTimer?.cancel();
+    }
+  }
+
+  void _armStallTimer() {
+    _stallTimer?.cancel();
+    _stallTimer = Timer(_stallLimit, () {
+      if (status != PlayerStatus.failed) _retry();
+    });
+  }
+
+  void _saveProgress() {
+    final item = current;
+    final total = player.state.duration;
+    if (item == null || item.isLive || status != PlayerStatus.playing) return;
+    if (total == Duration.zero || _lastPosition.inSeconds < 10) return;
+    _lastSaved = DateTime.now();
+    if (_lastPosition.inMilliseconds < total.inMilliseconds * 0.95) {
+      library.setProgress(item, _lastPosition, total);
+    }
+  }
+
+  void _startCountdown() {
+    nextIn = _nextDelay;
+    notifyListeners();
+    _nextTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      nextIn = nextIn! - 1;
+      if (nextIn! <= 0) {
+        playNext();
+      } else {
+        notifyListeners();
+      }
+    });
+  }
+
+  void _cancelNext() {
+    _nextTimer?.cancel();
+    _nextTimer = null;
+    nextIn = null;
+  }
+
+  void cancelNext() {
+    _cancelNext();
+    notifyListeners();
+  }
+
+  void playNext() {
+    final n = nextItem;
+    if (n != null) unawaited(play(n));
+  }
+
+  void playPrevious() {
+    if (hasPrevious) unawaited(play(queue[_index - 1]));
+  }
+
+  void setQueue(List<Playable> items) {
+    if (!items.any((e) => e.key == current?.key)) return;
+    queue = items;
+    notifyListeners();
+  }
+
+  void togglePause() {
+    if (current == null || status == PlayerStatus.failed) return;
+    unawaited(player.playOrPause());
+  }
+
+  void seekBy(Duration by) => seekTo(player.state.position + by);
+
+  void seekTo(Duration to) {
+    final total = player.state.duration;
+    if (current == null || current!.isLive || total == Duration.zero) return;
+    final target = to < Duration.zero
+        ? Duration.zero
+        : (to > total ? total : to);
+    if (nextIn != null) cancelNext();
+    _lastPosition = target;
+    unawaited(player.seek(target));
+  }
+
+  void setVolume(double v) {
+    _volume = v.clamp(0, 100);
+    _muted = false;
+    unawaited(player.setVolume(_volume));
+    notifyListeners();
+  }
+
+  void toggleMute() {
+    _muted = !_muted;
+    unawaited(player.setVolume(_muted ? 0 : _volume));
+    notifyListeners();
+  }
+
+  Future<void> setDeinterlace(bool on) async {
+    deinterlace = on;
+    notifyListeners();
+    final native = player.platform;
+    if (native is NativePlayer) {
+      await native.setProperty('deinterlace', on ? 'yes' : 'no');
+    }
+  }
+
+  Future<void> stop() async {
+    _saveProgress();
+    _cancelNext();
+    _generation++;
+    _retryTimer?.cancel();
+    _stallTimer?.cancel();
+    current = null;
+    queue = const [];
+    status = PlayerStatus.idle;
+    notifyListeners();
+    await player.stop();
+  }
+
+  /// Records the position; call before the app closes.
+  void saveNow() => _saveProgress();
+
+  @override
+  void dispose() {
+    _saveProgress();
+    _disposed = true;
+    _cancelNext();
+    _retryTimer?.cancel();
+    _stallTimer?.cancel();
+    for (final s in _subs) {
+      unawaited(s.cancel());
+    }
+    unawaited(player.dispose());
+    super.dispose();
+  }
+}
