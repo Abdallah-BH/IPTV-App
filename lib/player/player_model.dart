@@ -9,6 +9,7 @@ import '../api/models.dart';
 import '../api/xtream.dart';
 import '../data/library.dart';
 import '../data/settings.dart';
+import 'live_window.dart';
 
 enum PlayerStatus { idle, opening, playing, reconnecting, failed }
 
@@ -50,7 +51,7 @@ class PlayerModel extends ChangeNotifier {
   final Player player = Player(
     configuration: const PlayerConfiguration(
       title: 'IPTV App',
-      bufferSize: 64 * 1024 * 1024,
+      bufferSize: _movieBytes,
       // Lets mpv draw every subtitle type, picture-based ones included.
       libass: true,
     ),
@@ -92,6 +93,22 @@ class PlayerModel extends ChangeNotifier {
   /// Which reconnect attempt is under way, from 1 to [maxRetries].
   int get attempt => _retries;
 
+  /// What of the current channel can be watched again; null before it plays
+  /// and for movies and episodes.
+  final live = ValueNotifier<LiveWindow?>(null);
+  Timer? _liveTimer;
+  bool _shifted = false;
+  bool _readingLive = false;
+
+  /// How far playback runs behind the newest data when it is live.
+  double _liveLag = 0;
+
+  // A paused channel keeps loading up to this much, about eight minutes in
+  // HD. What was already watched is kept up to the smaller amount.
+  static const _movieBytes = 64 * 1024 * 1024;
+  static const _liveAhead = 512 * 1024 * 1024;
+  static const _liveBehind = 128 * 1024 * 1024;
+
   bool _muted = false;
   int _retries = 0;
   int _generation = 0;
@@ -118,6 +135,8 @@ class PlayerModel extends ChangeNotifier {
         // live TV would fill the drive. Keep the bounded memory buffer only.
         'cache-on-disk': 'no',
         'network-timeout': '15',
+        // Or watched live TV would also fill the space meant for a pause.
+        'demuxer-donate-buffer': 'no',
         'demuxer-readahead-secs': '20',
         'stream-lavf-o':
             'reconnect=1,reconnect_streamed=1,reconnect_on_network_error=1,'
@@ -162,6 +181,16 @@ class PlayerModel extends ChangeNotifier {
     _stallTimer?.cancel();
     await _ready;
     if (gen != _generation || _disposed) return;
+    _shifted = false;
+    _liveLag = 0;
+    live.value = null;
+    _liveTimer?.cancel();
+    if (item.isLive) {
+      _liveTimer = Timer.periodic(
+        const Duration(milliseconds: 500),
+        (_) => _readLive(),
+      );
+    }
     final buffer = item.isLive ? settings.liveBuffer : 0;
     final native = player.platform;
     if (native is NativePlayer) {
@@ -171,6 +200,14 @@ class PlayerModel extends ChangeNotifier {
       );
       // Also how much to collect again after running dry; 1 is mpv's default.
       await native.setProperty('cache-pause-wait', '${math.max(buffer, 1)}');
+      await native.setProperty(
+        'demuxer-max-bytes',
+        '${item.isLive ? _liveAhead : _movieBytes}',
+      );
+      await native.setProperty(
+        'demuxer-max-back-bytes',
+        '${item.isLive ? _liveBehind : _movieBytes}',
+      );
       if (gen != _generation || _disposed) return;
     }
     // A server that is quiet from the start never reports buffering.
@@ -353,14 +390,61 @@ class PlayerModel extends ChangeNotifier {
 
   void togglePause() {
     if (current == null || status == PlayerStatus.failed) return;
+    if (current!.isLive && player.state.playing) _shifted = true;
     unawaited(player.playOrPause());
+  }
+
+  Future<void> _readLive() async {
+    final native = player.platform;
+    final gen = _generation;
+    if (native is! NativePlayer || _readingLive) return;
+    _readingLive = true;
+    final state = await native.getProperty('demuxer-cache-state');
+    final at = double.tryParse(await native.getProperty('time-pos'));
+    _readingLive = false;
+    if (gen != _generation || _disposed || at == null) return;
+    if (status != PlayerStatus.playing) return;
+    final range = LiveWindow.cached(state, at);
+    if (range == null) return;
+    final (start, end) = range;
+    final lag = end - at;
+    // After a short pause it is as good as live again.
+    if (_shifted && player.state.playing && lag <= _liveLag + 2) {
+      _shifted = false;
+    }
+    if (!_shifted) _liveLag = math.max(_liveLag, lag);
+    Duration d(double s) => Duration(milliseconds: (s * 1000).round());
+    live.value = LiveWindow(
+      d(start),
+      d(at),
+      d(math.max(start, end - _liveLag)),
+      behind: _shifted,
+    );
+  }
+
+  /// Leaves a paused or earlier moment for what is on now.
+  void goLive() {
+    final window = live.value;
+    if (current == null || !current!.isLive || window == null) return;
+    if (_shifted) unawaited(player.seek(window.end));
+    _shifted = false;
+    unawaited(player.play());
+  }
+
+  void _seekLive(Duration to) {
+    final window = live.value;
+    if (window == null) return;
+    if (to >= window.end) return goLive();
+    _shifted = true;
+    unawaited(player.seek(to < window.start ? window.start : to));
   }
 
   void seekBy(Duration by) => seekTo(player.state.position + by);
 
   void seekTo(Duration to) {
+    if (current?.isLive ?? false) return _seekLive(to);
     final total = player.state.duration;
-    if (current == null || current!.isLive || total == Duration.zero) return;
+    if (current == null || total == Duration.zero) return;
     final target = to < Duration.zero
         ? Duration.zero
         : (to > total ? total : to);
@@ -412,6 +496,8 @@ class PlayerModel extends ChangeNotifier {
     _generation++;
     _retryTimer?.cancel();
     _stallTimer?.cancel();
+    _liveTimer?.cancel();
+    live.value = null;
     current = null;
     queue = const [];
     status = PlayerStatus.idle;
@@ -433,6 +519,8 @@ class PlayerModel extends ChangeNotifier {
       unawaited(s.cancel());
     }
     unawaited(player.dispose());
+    _liveTimer?.cancel();
+    live.dispose();
     listState.dispose();
     super.dispose();
   }

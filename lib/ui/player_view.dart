@@ -277,7 +277,7 @@ class _PlayerViewState extends State<PlayerView> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (!live) _seekBar(),
+          live ? _liveBar() : _seekBar(),
           Row(
             children: [
               if (model.hasPrevious && !mini)
@@ -325,7 +325,7 @@ class _PlayerViewState extends State<PlayerView> {
                     },
                   ),
                 ),
-              if (live && roomy) _liveBadge(),
+              if (live && roomy) _resolution(),
               const Spacer(),
               if (!mini) _settings(live),
               IconButton(
@@ -364,23 +364,66 @@ class _PlayerViewState extends State<PlayerView> {
     );
   }
 
-  Widget _liveBadge() => Row(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      const SizedBox(width: 10),
-      const Icon(Icons.circle, size: 9, color: Color(0xFFFF5D5D)),
-      const SizedBox(width: 6),
-      const Text('Live'),
-      const SizedBox(width: 10),
-      StreamBuilder(
-        stream: player.stream.height,
-        initialData: player.state.height,
-        builder: (_, s) => Text(
-          s.data == null ? '' : '${s.data}p',
-          style: const TextStyle(color: Colors.white70, fontSize: 12),
-        ),
+  Widget _resolution() => Padding(
+    padding: const EdgeInsets.only(left: 10),
+    child: StreamBuilder(
+      stream: player.stream.height,
+      initialData: player.state.height,
+      builder: (_, s) => Text(
+        s.data == null ? '' : '${s.data}p',
+        style: const TextStyle(color: Colors.white70, fontSize: 12),
       ),
-    ],
+    ),
+  );
+
+  /// Runs from the oldest moment still kept to live, at the right end.
+  Widget _liveBar() => ValueListenableBuilder(
+    valueListenable: model.live,
+    builder: (_, window, _) {
+      final from = window?.start.inMilliseconds.toDouble() ?? 0;
+      final to = window?.end.inMilliseconds.toDouble() ?? 0;
+      final usable = window != null && to > from;
+      final behind = window?.behind ?? false;
+      final now = behind ? window!.position.inMilliseconds.toDouble() : to;
+      final value = (_dragging ?? now).clamp(from, usable ? to : from);
+      final delay = Duration(milliseconds: (to - value).round());
+      return Row(
+        children: [
+          const SizedBox(width: 10),
+          SizedBox(
+            width: 62,
+            child: Text(delay.inSeconds < 1 ? '' : '-${clock(delay)}'),
+          ),
+          Expanded(
+            child: Slider(
+              key: const Key('liveSeek'),
+              min: usable ? from : 0,
+              max: usable ? to : 1,
+              value: usable ? value.toDouble() : 1,
+              onChanged: usable ? (v) => setState(() => _dragging = v) : null,
+              onChangeEnd: (v) {
+                model.seekTo(Duration(milliseconds: v.round()));
+                setState(() => _dragging = null);
+                _wake();
+              },
+            ),
+          ),
+          TextButton.icon(
+            key: const Key('goLive'),
+            onPressed: behind ? model.goLive : null,
+            icon: Icon(
+              Icons.circle,
+              size: 9,
+              color: behind ? Colors.white54 : const Color(0xFFFF5D5D),
+            ),
+            label: Text(
+              behind ? 'Go live' : 'Live',
+              style: const TextStyle(color: Colors.white),
+            ),
+          ),
+        ],
+      );
+    },
   );
 
   Widget _seekBar() => StreamBuilder(

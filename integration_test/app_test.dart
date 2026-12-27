@@ -184,7 +184,45 @@ void main() {
     expect(player(t).player.state.volume, 95);
     await key(LogicalKeyboardKey.space);
     expect(player(t).player.state.playing, isFalse);
+
+    final mouse = await t.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer();
+    Future<void> hover() async {
+      await mouse.moveTo(t.getCenter(find.byType(PlayerView)));
+      await mouse.moveBy(const Offset(5, 5));
+      await wait(t, 300);
+    }
+
+    // A paused channel stays where it is, and can catch up again.
+    final paused = player(t).player.state.position;
+    await wait(t, 6000);
     await key(LogicalKeyboardKey.space);
+    await wait(t, 1000);
+    expect(player(t).live.value!.behind, isTrue);
+    expect(player(t).live.value!.delay.inSeconds, greaterThanOrEqualTo(5));
+    expect((player(t).live.value!.position - paused).inSeconds, lessThan(4));
+    expect(find.text('Go live'), findsOneWidget);
+    await hover();
+    await shot(t, '15-behind');
+    await t.tap(find.byKey(const Key('goLive')));
+    await wait(t, 1500);
+    expect(player(t).live.value!.behind, isFalse);
+    expect((player(t).live.value!.position - paused).inSeconds, greaterThan(5));
+    expect(find.text('Live'), findsOneWidget);
+    await key(LogicalKeyboardKey.arrowLeft);
+    await wait(t, 1000);
+    expect(player(t).live.value!.delay.inSeconds, greaterThanOrEqualTo(6));
+    await hover();
+    final bar = t.getRect(find.byKey(const Key('liveSeek')));
+    await t.tapAt(bar.centerRight - const Offset(2, 0));
+    await wait(t, 1500);
+    expect(player(t).live.value!.behind, isFalse);
+    await key(LogicalKeyboardKey.arrowLeft);
+    await key(LogicalKeyboardKey.end);
+    await wait(t, 1500);
+    expect(player(t).live.value!.behind, isFalse);
+    // All of it from memory: the channel was never opened again.
+    expect(server.log.where((l) => l.startsWith('/live/')), hasLength(1));
 
     server.dropOnce.add('81');
     await key(LogicalKeyboardKey.pageDown);
@@ -204,8 +242,6 @@ void main() {
 
     // The channel list in full screen closes with the mouse alone.
     await key(LogicalKeyboardKey.keyF);
-    final mouse = await t.createGesture(kind: PointerDeviceKind.mouse);
-    await mouse.addPointer();
     final list = find.byKey(const Key('channelList'));
     Future<void> openList() async {
       await mouse.moveTo(t.getCenter(find.byType(PlayerView)));

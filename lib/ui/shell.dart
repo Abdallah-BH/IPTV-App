@@ -190,6 +190,7 @@ class ShellState extends State<Shell> with WindowListener {
     }
     final once = <LogicalKeyboardKey, VoidCallback>{
       LogicalKeyboardKey.space: player.togglePause,
+      LogicalKeyboardKey.end: player.goLive,
       LogicalKeyboardKey.keyK: player.togglePause,
       LogicalKeyboardKey.keyM: player.toggleMute,
       LogicalKeyboardKey.keyF: () => toggleMode(ViewMode.fullscreen),
@@ -478,6 +479,7 @@ class ShellState extends State<Shell> with WindowListener {
       ('M', 'Mute'),
       ('↑ ↓', 'Volume'),
       ('← →', 'Seek 10 s'),
+      ('End', 'Back to live'),
       ('PgUp PgDn', 'Change channel'),
       ('L', 'Channel list'),
       ('S', 'Playback info'),
