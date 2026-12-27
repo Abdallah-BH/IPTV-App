@@ -140,7 +140,7 @@ class MockServer {
     final p = await Process.start('ffmpeg', [
       ...['-v', 'quiet', '-re'],
       if (liveRate case final rate?) ...[
-        ...['-f', 'lavfi', '-i', 'testsrc2=s=640x360:r=$rate'],
+        ...['-f', 'lavfi', '-i', 'testsrc2=s=320x180:r=$rate'],
         ...['-c:v', 'libx264', '-preset', 'ultrafast', '-tune', 'zerolatency'],
         ...['-g', '30', '-pix_fmt', 'yuv420p'],
       ] else ...[
