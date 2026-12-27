@@ -11,8 +11,9 @@ AppVersion={#AppVersion}
 AppPublisher=IPTV App
 DefaultDirName={autopf}\IPTV App
 DisableProgramGroupPage=yes
-DisableDirPage=auto
-; For this user only, so neither installing nor updating needs an admin.
+; For this user only, so neither installing nor updating needs an admin. The
+; folder is not offered as a choice: Program Files would fail without one.
+DisableDirPage=yes
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
