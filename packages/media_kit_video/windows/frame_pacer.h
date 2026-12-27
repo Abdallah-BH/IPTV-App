@@ -38,11 +38,14 @@ class FramePacer {
   // each. Drawing starts then, and so ends well before the next one.
   void WaitForSlot();
 
-  // Which frame was picked up at which refresh, as pairs, since the last call.
+  // Since the last call, three numbers for every pick-up: the refresh by
+  // Flutter's clock, the frame, and the refresh of the actual screen in
+  // thousandths, or -1 if unknown.
   std::vector<int64_t> TakeHistory();
 
  private:
   static int64_t Now();
+  static int64_t ScreenPosition();
 
   std::mutex mutex_;
   HANDLE timer_ = nullptr;

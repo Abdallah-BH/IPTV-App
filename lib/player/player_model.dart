@@ -222,11 +222,13 @@ class PlayerModel extends ChangeNotifier {
         buffer > 0 ? 'yes' : 'no',
       );
       // Also how much to collect again after running dry; 1 is mpv's default.
-      // Speeding 59.94 up to 60 frames is fine for a movie. Live TV would slowly
-      // use up its buffer, so there one frame is shown twice now and then.
+      // By how many percent the speed may change to fit the screen. Speeding
+      // 59.94 up to 60 frames is fine for a movie. Live TV would use up its
+      // buffer, so there it only makes up for clocks that differ slightly.
+      _liveFitted = item.isLive;
       await native.setProperty(
         'video-sync-max-video-change',
-        item.isLive ? '0.01' : '1',
+        item.isLive ? '0.05' : '1',
       );
       await native.setProperty('cache-pause-wait', '${math.max(buffer, 1)}');
       await native.setProperty(
@@ -423,6 +425,8 @@ class PlayerModel extends ChangeNotifier {
     unawaited(player.playOrPause());
   }
 
+  bool _liveFitted = false;
+
   Future<void> _readLive() async {
     final native = player.platform;
     final gen = _generation;
@@ -437,6 +441,11 @@ class PlayerModel extends ChangeNotifier {
     if (range == null) return;
     final (start, end) = range;
     final lag = end - at;
+    if (_liveFitted && lag < 0.4) {
+      // Too little left to run ahead of the channel at all.
+      _liveFitted = false;
+      unawaited(native.setProperty('video-sync-max-video-change', '0'));
+    }
     // After a short pause it is as good as live again.
     if (_shifted && player.state.playing && lag <= _liveLag + 2) {
       _shifted = false;

@@ -164,10 +164,14 @@ class StutterLog extends ChangeNotifier {
     _refreshRate = rate;
     _shown.add(shown);
     if (_shown.length > 10) _shown.removeAt(0);
-    final recent = cadence([for (final s in _shown) ...s]);
+    final now = Cadence(shown);
+    final recent = Cadence([for (final s in _shown) ...s]);
     line.write(
-      ', shown ${cadence(shown).frames}, uneven ${recent.uneven}, '
-      'skipped ${recent.skipped}',
+      ', shown ${now.frames}, uneven ${recent.uneven.length}'
+      '/${recent.unevenOnScreen.length}, skipped ${recent.skipped}, '
+      'slide ${recent.slide.toStringAsFixed(2)}, '
+      'phase ${now.phases.isEmpty ? '-' : (now.phases..sort()).first}'
+      '..${now.phases.isEmpty ? '-' : now.phases.last}',
     );
     line.write(', memory ${ProcessInfo.currentRss ~/ (1024 * 1024)}');
     if (_player.state.buffering) line.write(', BUFFERING');
@@ -187,7 +191,7 @@ class StutterLog extends ChangeNotifier {
           '${Platform.numberOfProcessors} processors',
       'screen ${display?.refreshRate} Hz (${_refreshRate.toStringAsFixed(4)})',
       ..._factLines,
-      'times in ms, memory in MB, uneven and skipped over the last 10 s',
+      'times in ms, memory in MB, uneven (app/screen), skipped and slide over the last 10 s',
       ..._lines,
     ].join('\n');
   }

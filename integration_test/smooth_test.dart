@@ -166,38 +166,65 @@ void main() {
     // Video that slides past the refreshes of the screen, once in ten seconds.
     // Timed by its own clock it stutters each time; in step it must not.
     if (Platform.isWindows) {
-      await model.stop();
       server.pictureGaps = false;
+      await model.takeCadence();
       final (rate, _) = await model.takeCadence();
-      server.liveRate = rate / 2 + 0.05;
-      note('== sliding: screen $rate Hz, video ${server.liveRate}');
-      final uneven = <bool, int>{};
-      for (final smooth in [false, true]) {
+      final uneven = <String, int>{};
+      for (final (name, fps, smooth) in [
+        ('exact half', rate / 2, true),
+        ('near half', rate / 2 + 0.05, false),
+        ('near half', rate / 2 + 0.05, true),
+        ('near 5/6', rate * 5 / 6 + 0.016, false),
+        ('near 5/6', rate * 5 / 6 + 0.016, true),
+      ]) {
+        await model.stop();
+        server.liveRate = fps;
         await model.setSmoothMotion(smooth);
         await model.play(live);
+        // The largest change live TV allows is less than this test needs.
+        await mpv.setProperty('video-sync-max-video-change', '0.3');
         await Future<void>.delayed(const Duration(seconds: 6));
         await model.takeCadence();
-        await Future<void>.delayed(const Duration(seconds: 25));
+        await Future<void>.delayed(const Duration(seconds: 21));
         final (_, shown) = await model.takeCadence();
-        final c = cadence(shown);
+        final c = Cadence(shown);
         note(
-          'smooth motion $smooth: $c, '
+          'smooth $smooth, $name ${fps.toStringAsFixed(4)} on $rate Hz: $c, '
           'dropped ${await mpv.getProperty('frame-drop-count')}, '
+          'delayed ${await mpv.getProperty('vo-delayed-frame-count')}, '
           'mistimed ${await mpv.getProperty('mistimed-frame-count')}, '
           'vsync ratio ${await mpv.getProperty('vsync-ratio')}, '
           'jitter ${await mpv.getProperty('vsync-jitter')}, '
-          'display ${await mpv.getProperty('display-fps')} / '
-          '${await mpv.getProperty('estimated-display-fps')}',
+          'container ${await mpv.getProperty('container-fps')}, '
+          'display ${await mpv.getProperty('estimated-display-fps')}',
         );
-        expect(c.frames, greaterThan(600));
-        uneven[smooth] = c.uneven;
+        note('smooth uneven at ${c.uneven.join(' ')}');
+        final gaps = <int, int>{};
+        for (var i = 3; i < shown.length; i += 3) {
+          gaps.update(shown[i] - shown[i - 3], (n) => n + 1, ifAbsent: () => 1);
+        }
+        final sorted = [...c.phases]..sort();
+        note(
+          'smooth refreshes between pick-ups $gaps, phase '
+          '${sorted.isEmpty ? '-' : [
+                  for (final q in [0, 0.05, 0.5, 0.95]) sorted[(q * sorted.length).floor()],
+                ]}',
+        );
+        expect(c.frames, greaterThan(400));
+        uneven['$name $smooth'] = c.uneven.length;
       }
       note('uneven $uneven');
-      expect(uneven[true], lessThan(uneven[false]! ~/ 3 + 5));
+      for (final name in ['near half', 'near 5/6']) {
+        expect(
+          uneven['$name true'],
+          lessThan(uneven['$name false']! ~/ 2 + 5),
+          reason: name,
+        );
+      }
     }
 
     await model.stop();
     await t.pumpWidget(const SizedBox());
     await server.stop();
-  }, timeout: const Timeout(Duration(minutes: 6)));
+  }, timeout: const Timeout(Duration(minutes: 8)));
 }

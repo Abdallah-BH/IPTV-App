@@ -1,31 +1,80 @@
 /// How evenly video frames reached the screen.
 ///
-/// [shown] holds pairs: a refresh of the screen and the frame it picked up.
-/// Frames cannot always last equally long, as 50 of them do not fit 60
-/// refreshes, but their pattern should repeat. This counts where it breaks.
-({int frames, int uneven, int skipped}) cadence(List<int> shown) {
-  final refreshes = <int>[]; // At which refresh each new frame appeared.
-  var skipped = 0;
-  int? last;
-  for (var i = 0; i + 1 < shown.length; i += 2) {
-    final frame = shown[i + 1];
-    if (frame == last) continue;
-    if (last != null && frame > last + 1) skipped += frame - last - 1;
-    last = frame;
-    refreshes.add(shown[i]);
+/// [shown] holds three numbers each time a frame was picked up: the refresh by
+/// Flutter's clock, the frame, and the refresh of the real screen in
+/// thousandths (-1 if unknown). Frames cannot always last equally long, as 50
+/// of them do not fit 60 refreshes, but their pattern should repeat.
+class Cadence {
+  factory Cadence(List<int> shown) {
+    final flutter = <int>[]; // At which refresh each new frame appeared.
+    final screen = <int>[];
+    var skipped = 0;
+    int? last;
+    for (var i = 0; i + 2 < shown.length; i += 3) {
+      final frame = shown[i + 1];
+      if (frame == last) continue;
+      if (last != null && frame > last + 1) skipped += frame - last - 1;
+      last = frame;
+      flutter.add(shown[i]);
+      if (shown[i + 2] >= 0) screen.add(shown[i + 2]);
+    }
+    final known = screen.length == flutter.length && screen.length > 1;
+    return Cadence._(
+      flutter.length,
+      skipped,
+      _breaks(flutter),
+      known ? _breaks([for (final s in screen) s ~/ 1000]) : const [],
+      known
+          ? (screen.last - screen.first) / 1000 - (flutter.last - flutter.first)
+          : 0,
+      known ? [for (final s in screen) s % 1000] : const [],
+    );
   }
-  final frames = refreshes.length;
-  if (frames < 30) return (frames: frames, uneven: 0, skipped: skipped);
-  final ratio = (refreshes.last - refreshes.first) / (frames - 1);
-  // The shortest run of frames that takes a whole number of refreshes.
-  var run = 1;
-  while (run < 12 && (run * ratio - (run * ratio).round()).abs() > 0.03) {
-    run++;
+
+  const Cadence._(
+    this.frames,
+    this.skipped,
+    this.uneven,
+    this.unevenOnScreen,
+    this.slide,
+    this.phases,
+  );
+
+  final int frames;
+
+  /// Frames that never reached the screen.
+  final int skipped;
+
+  /// The frames that break the pattern, by Flutter's clock.
+  final List<int> uneven;
+
+  /// The same by the refreshes of the real screen.
+  final List<int> unevenOnScreen;
+
+  /// By how many refreshes the real screen ran ahead of Flutter's clock.
+  final double slide;
+
+  /// When in a refresh of the real screen each frame was picked up, 0 to 999.
+  final List<int> phases;
+
+  static List<int> _breaks(List<int> refreshes) {
+    final frames = refreshes.length;
+    if (frames < 30) return const [];
+    final ratio = (refreshes.last - refreshes.first) / (frames - 1);
+    // The shortest run of frames that takes a whole number of refreshes.
+    var run = 1;
+    while (run < 12 && (run * ratio - (run * ratio).round()).abs() > 0.03) {
+      run++;
+    }
+    final length = (run * ratio).round();
+    return [
+      for (var i = run; i < frames; i++)
+        if (refreshes[i] - refreshes[i - run] != length) i,
+    ];
   }
-  final length = (run * ratio).round();
-  var uneven = 0;
-  for (var i = run; i < frames; i++) {
-    if (refreshes[i] - refreshes[i - run] != length) uneven++;
-  }
-  return (frames: frames, uneven: uneven, skipped: skipped);
+
+  @override
+  String toString() =>
+      '$frames frames, skipped $skipped, uneven ${uneven.length}, '
+      'on screen ${unevenOnScreen.length}, slide ${slide.toStringAsFixed(2)}';
 }

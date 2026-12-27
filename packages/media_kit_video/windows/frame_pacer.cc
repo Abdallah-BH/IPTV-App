@@ -12,7 +12,7 @@
 #endif
 
 namespace {
-constexpr size_t kMaxHistory = 2 * 20000;
+constexpr size_t kMaxHistory = 3 * 20000;
 }
 
 FramePacer::FramePacer() {
@@ -42,6 +42,24 @@ int64_t FramePacer::Now() {
   const int64_t ticks = static_cast<int64_t>(count.QuadPart);
   return ticks / frequency * 1000000000 +
          ticks % frequency * 1000000000 / frequency;
+}
+
+int64_t FramePacer::ScreenPosition() {
+  DWM_TIMING_INFO info = {};
+  info.cbSize = sizeof(info);
+  if (::DwmGetCompositionTimingInfo(nullptr, &info) != S_OK ||
+      info.qpcRefreshPeriod == 0) {
+    return -1;
+  }
+  LARGE_INTEGER count;
+  ::QueryPerformanceCounter(&count);
+  // The last vertical blank it knows of may also lie ahead.
+  const auto since = static_cast<double>(
+      static_cast<int64_t>(count.QuadPart) -
+      static_cast<int64_t>(info.qpcVBlank));
+  return static_cast<int64_t>(info.cRefresh) * 1000 +
+         std::llround(since * 1000.0 /
+                      static_cast<double>(info.qpcRefreshPeriod));
 }
 
 bool FramePacer::UpdateRefreshRate() {
@@ -77,6 +95,7 @@ double FramePacer::refresh_rate() {
 
 void FramePacer::FramePickedUp() {
   const int64_t now = Now();
+  const int64_t screen = ScreenPosition();
   std::lock_guard<std::mutex> lock(mutex_);
   if (grid_ == 0) {
     grid_ = now;
@@ -91,6 +110,7 @@ void FramePacer::FramePickedUp() {
   if (history_.size() < kMaxHistory) {
     history_.push_back(refresh_);
     history_.push_back(frame_);
+    history_.push_back(screen);
   }
 }
 

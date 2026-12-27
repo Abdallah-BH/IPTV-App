@@ -2,25 +2,36 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:iptv_app/player/cadence.dart';
 
 void main() {
-  /// 50 frames a second on 60 refreshes, frame [late] one refresh late.
-  List<int> shown({int? late}) => [
+  /// 50 frames a second on 60 refreshes, frame [late] one refresh late, on a
+  /// screen that gains [drift] thousandths of a refresh with every frame.
+  List<int> shown({int? late, int drift = 0}) => [
     for (var f = 0; f < 100; f++) ...[
       (f * 6 / 5).ceil() + (f == late ? 1 : 0),
       f,
+      (f * 6 / 5).ceil() * 1000 + f * drift + 500,
     ],
   ];
 
   test('a repeating pattern is even', () {
-    expect(cadence(shown()), (frames: 100, uneven: 0, skipped: 0));
-    expect(cadence([]).uneven, 0);
+    final c = Cadence(shown());
+    expect((c.frames, c.skipped, c.uneven.length), (100, 0, 0));
+    expect((c.unevenOnScreen.length, c.slide), (0, 0));
+    expect(Cadence([]).uneven, isEmpty);
   });
 
   test('a frame that is late breaks the pattern', () {
-    expect(cadence(shown(late: 50)).uneven, greaterThan(0));
+    expect(Cadence(shown(late: 50)).uneven, contains(50));
   });
 
   test('frames that never reached the screen are counted', () {
-    final list = shown()..removeRange(100, 102);
-    expect(cadence(list).skipped, 1);
+    final list = shown()..removeRange(150, 153);
+    expect(Cadence(list).skipped, 1);
+  });
+
+  test('a screen that slides past the clock of Flutter shows', () {
+    final c = Cadence(shown(drift: 8));
+    expect(c.uneven, isEmpty);
+    expect(c.unevenOnScreen, isNotEmpty);
+    expect(c.slide, closeTo(0.79, 0.01));
   });
 }
