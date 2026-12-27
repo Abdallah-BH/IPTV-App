@@ -11,6 +11,7 @@ import 'package:window_manager/legacy.dart';
 
 import '../api/models.dart';
 import '../data/session.dart';
+import '../data/updater.dart';
 import '../player/player_model.dart';
 import 'browser.dart';
 import 'player_view.dart';
@@ -44,6 +45,8 @@ class ShellState extends State<Shell> with WindowListener {
   final _playerKey = GlobalKey();
   final _search = {for (final k in Kind.values) k: FocusNode()};
   final _window = AppWindow();
+  final _updater = Updater();
+  bool _updateLater = false;
   Kind _kind = Kind.live;
   ViewMode mode = ViewMode.docked;
   bool _channelList = false;
@@ -59,6 +62,7 @@ class ShellState extends State<Shell> with WindowListener {
     super.initState();
     windowManager.addListener(this);
     unawaited(windowManager.setPreventClose(true));
+    unawaited(_updater.check());
   }
 
   @override
@@ -66,6 +70,7 @@ class ShellState extends State<Shell> with WindowListener {
     windowManager.removeListener(this);
     unawaited(windowManager.setPreventClose(false));
     _focus.dispose();
+    _updater.dispose();
     for (final f in _search.values) {
       f.dispose();
     }
@@ -243,6 +248,7 @@ class ShellState extends State<Shell> with WindowListener {
                     child: Column(
                       children: [
                         _problemBar(),
+                        _updateBar(),
                         Expanded(
                           child: IndexedStack(
                             index: _kind.index,
@@ -338,6 +344,54 @@ class ShellState extends State<Shell> with WindowListener {
                 },
                 child: Text(problem == null ? 'OK' : 'Try again'),
               ),
+            ],
+          ),
+        ),
+      );
+    },
+  );
+
+  Future<void> _update() async {
+    if (await _updater.install()) onWindowClose();
+  }
+
+  Widget _updateBar() => ListenableBuilder(
+    listenable: _updater,
+    builder: (_, _) {
+      final u = _updater;
+      final busy = u.status == UpdateStatus.downloading;
+      final failed = u.status == UpdateStatus.failed && u.latest != null;
+      if (_updateLater ||
+          !(busy || failed || u.status == UpdateStatus.available)) {
+        return const SizedBox.shrink();
+      }
+      return ColoredBox(
+        color: raised,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+          child: Row(
+            children: [
+              const Icon(Icons.system_update_alt, size: 18, color: accent),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  busy
+                      ? 'Downloading the update… ${(u.progress * 100).round()}%'
+                      : u.error ??
+                            'Version ${u.latest} is ready. The app restarts '
+                                'to update.',
+                ),
+              ),
+              if (!busy) ...[
+                TextButton(
+                  onPressed: () => setState(() => _updateLater = true),
+                  child: const Text('Later'),
+                ),
+                TextButton(
+                  onPressed: _update,
+                  child: Text(failed ? 'Try again' : 'Update now'),
+                ),
+              ],
             ],
           ),
         ),
@@ -480,6 +534,33 @@ class ShellState extends State<Shell> with WindowListener {
               const SizedBox(height: 6),
               Text('Streams at once: ${a!.maxConnections}'),
             ],
+            const Divider(height: 28),
+            ListenableBuilder(
+              listenable: _updater,
+              builder: (_, _) => Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(switch (_updater.status) {
+                    UpdateStatus.current => 'Version $appVersion, up to date',
+                    UpdateStatus.available =>
+                      'Version ${_updater.latest} is available',
+                    UpdateStatus.checking => 'Checking for updates…',
+                    UpdateStatus.failed => _updater.error!,
+                    _ => 'Version $appVersion',
+                  }),
+                  if (_updater.enabled) ...[
+                    const SizedBox(width: 12),
+                    TextButton(
+                      onPressed: () {
+                        setState(() => _updateLater = false);
+                        unawaited(_updater.check());
+                      },
+                      child: const Text('Check for updates'),
+                    ),
+                  ],
+                ],
+              ),
+            ),
           ],
         ),
         actions: [

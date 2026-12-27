@@ -26,11 +26,45 @@ jobs:
           echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
       - run: flutter pub get --enforce-lockfile
       - name: Build
-        run: flutter build windows --release
+        run: >
+          flutter build windows --release
+          --build-name=1.0.${{ github.run_number }}
+          --dart-define=APP_VERSION=1.0.${{ github.run_number }}
+          --dart-define=UPDATE_REPO=${{ vars.UPDATE_REPO }}
+      - name: Installer
+        shell: pwsh
+        run: |
+          choco install innosetup -y --no-progress
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Qp /DAppVersion=1.0.${{ github.run_number }} windows\installer\setup.iss
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Installs, starts, and updates itself while running
+        shell: pwsh
+        run: |
+          $setup = 'build\installer\IPTV-App-Setup.exe'
+          $args = '/SILENT', '/SUPPRESSMSGBOXES', '/NORESTART'
+          $exe = "$env:LOCALAPPDATA\Programs\IPTV App\iptv_app.exe"
+          Start-Process $setup $args -Wait:$false
+          function Wait-App($old) {
+            foreach ($i in 1..60) {
+              $p = Get-Process iptv_app -ErrorAction SilentlyContinue
+              if ($p -and $p.Id -ne $old) { return $p }
+              Start-Sleep 1
+            }
+            throw 'The app did not start.'
+          }
+          $first = Wait-App 0
+          if ($first.Path -ne $exe) { throw "Unexpected path $($first.Path)" }
+          Start-Sleep 5
+          Start-Process $setup $args -Wait:$false
+          $second = Wait-App $first.Id
+          Start-Sleep 5
+          if ($second.HasExited) { throw 'The updated app closed.' }
+          "Updated: process $($first.Id) became $($second.Id)"
+          Stop-Process $second
       - uses: actions/upload-artifact@v4
         with:
           name: IPTV-App-Windows
-          path: build/windows/x64/runner/Release
+          path: build/installer/IPTV-App-Setup.exe
           if-no-files-found: error
 
   test:

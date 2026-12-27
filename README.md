@@ -6,7 +6,8 @@ Built with Flutter; video runs on mpv, which ships inside the app.
 ## Get the Windows app
 
 Every push builds it. On GitHub open **Actions → Windows app → latest run**,
-download **IPTV-App-Windows**, unzip it anywhere and start `iptv_app.exe`.
+download **IPTV-App-Windows**, unzip it and run `IPTV-App-Setup.exe`.
+It installs for the current user, without needing an administrator.
 The app is not code-signed, so Windows may show a SmartScreen warning.
 
 ## Development
