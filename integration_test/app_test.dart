@@ -6,6 +6,7 @@
 // Set SHOTS to a folder to also save screenshots (Linux, needs ImageMagick).
 import 'dart:io';
 
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
@@ -200,6 +201,41 @@ void main() {
     expect(player(t).settings.autoNext, isFalse);
     await t.tap(find.text('Done'));
     await wait(t, 400);
+
+    // The channel list in full screen closes with the mouse alone.
+    await key(LogicalKeyboardKey.keyF);
+    final mouse = await t.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer();
+    final list = find.byKey(const Key('channelList'));
+    Future<void> openList() async {
+      await mouse.moveTo(t.getCenter(find.byType(PlayerView)));
+      await mouse.moveBy(const Offset(5, 5));
+      await wait(t, 300);
+      await t.tap(find.byTooltip('Channel list (L)'));
+      await wait(t, 300);
+      expect(list, findsOneWidget);
+    }
+
+    await openList();
+    await shot(t, '13-list');
+    await t.tapAt(const Offset(300, 400));
+    await wait(t, 500);
+    expect(list, findsNothing, reason: 'clicking outside');
+    expect(player(t).player.state.playing, isTrue);
+    await openList();
+    await t.tap(find.byTooltip('Close list'));
+    await wait(t, 300);
+    expect(list, findsNothing, reason: 'the close button');
+    await openList();
+    await t.tap(find.descendant(of: list, matching: find.text('Channel 121')));
+    await wait(t, 300);
+    expect(list, findsNothing, reason: 'choosing a channel');
+    expect(player(t).current!.id, '121');
+    expect(shell(t).mode, ViewMode.fullscreen);
+    await until(t, () => playing(t), 'the chosen channel');
+    await mouse.removePointer();
+    await key(LogicalKeyboardKey.escape);
+    expect(shell(t).mode, ViewMode.docked);
 
     // Typing must not trigger shortcuts.
     await until(

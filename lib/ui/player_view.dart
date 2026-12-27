@@ -105,7 +105,9 @@ class _PlayerViewState extends State<PlayerView> {
         }
       },
       child: MouseRegion(
-        cursor: show ? MouseCursor.defer : SystemMouseCursors.none,
+        cursor: show || widget.channelList
+            ? MouseCursor.defer
+            : SystemMouseCursors.none,
         onHover: (_) => _wake(),
         child: ColoredBox(
           color: Colors.black,
@@ -142,7 +144,8 @@ class _PlayerViewState extends State<PlayerView> {
                 ),
               ),
               if (model.nextIn != null) _upNext(),
-              if (widget.channelList) _channels(),
+              if (widget.channelList)
+                _ChannelList(model: model, onClose: widget.onChannelList),
             ],
           ),
         ),
@@ -509,59 +512,115 @@ class _PlayerViewState extends State<PlayerView> {
       ),
     ),
   );
+}
 
-  Widget _channels() {
-    final index = model.queue.indexWhere((e) => e.key == model.current?.key);
-    return Align(
-      alignment: Alignment.centerRight,
-      child: Material(
+/// The channels of the current category, over the picture. Clicking anywhere
+/// outside it, or picking a channel, closes it.
+class _ChannelList extends StatefulWidget {
+  const _ChannelList({required this.model, required this.onClose});
+
+  final PlayerModel model;
+  final VoidCallback onClose;
+
+  @override
+  State<_ChannelList> createState() => _ChannelListState();
+}
+
+class _ChannelListState extends State<_ChannelList> {
+  static const _rowHeight = 48.0;
+
+  int get _index =>
+      widget.model.queue.indexWhere((e) => e.key == widget.model.current?.key);
+
+  // Opens with the current channel in view.
+  late final _scroll = ScrollController(
+    initialScrollOffset: ((_index - 4) * _rowHeight).clamp(0, double.infinity),
+  );
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Row(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Expanded(
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: widget.onClose,
+        ),
+      ),
+      Material(
+        key: const Key('channelList'),
         color: panel.withValues(alpha: .94),
         child: SizedBox(
           width: 320,
-          child: ListView.builder(
-            controller: ScrollController(
-              initialScrollOffset: ((index - 4) * 48.0).clamp(
-                0,
-                double.infinity,
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(14, 6, 8, 6),
+                child: Row(
+                  children: [
+                    const Expanded(child: Text('Channels')),
+                    IconButton(
+                      tooltip: 'Close list',
+                      icon: const Icon(Icons.close),
+                      onPressed: widget.onClose,
+                    ),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: ListView.builder(
+                  controller: _scroll,
+                  itemExtent: _rowHeight,
+                  itemCount: widget.model.queue.length,
+                  itemBuilder: (_, i) => _row(i),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ],
+  );
+
+  Widget _row(int i) {
+    final p = widget.model.queue[i];
+    final on = i == _index;
+    return InkWell(
+      onTap: () {
+        widget.onClose();
+        if (!on) widget.model.play(p);
+      },
+      child: Container(
+        color: on ? raised : null,
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        child: Row(
+          children: [
+            SizedBox(
+              width: 40,
+              height: 30,
+              child: Pic(
+                p.image,
+                width: 40,
+                fit: BoxFit.contain,
+                icon: Icons.tv,
               ),
             ),
-            itemExtent: 48,
-            itemCount: model.queue.length,
-            itemBuilder: (_, i) {
-              final p = model.queue[i];
-              final on = i == index;
-              return InkWell(
-                onTap: () => model.play(p),
-                child: Container(
-                  color: on ? raised : null,
-                  padding: const EdgeInsets.symmetric(horizontal: 14),
-                  child: Row(
-                    children: [
-                      SizedBox(
-                        width: 40,
-                        height: 30,
-                        child: Pic(
-                          p.image,
-                          width: 40,
-                          fit: BoxFit.contain,
-                          icon: Icons.tv,
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          p.title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(color: on ? accent : null),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              );
-            },
-          ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                p.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(color: on ? accent : null),
+              ),
+            ),
+          ],
         ),
       ),
     );
