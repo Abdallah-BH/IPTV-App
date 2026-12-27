@@ -22,7 +22,12 @@ class PlayerModel extends ChangeNotifier {
     required this.library,
     required this.settings,
   }) {
-    video = VideoController(player);
+    video = VideoController(
+      player,
+      configuration: VideoControllerConfiguration(
+        hwdec: _hwdec(settings.graphicsDecoding),
+      ),
+    );
     _ready = _configure();
     _subs = [
       player.stream.completed.listen((done) {
@@ -157,6 +162,17 @@ class PlayerModel extends ChangeNotifier {
     _stallTimer?.cancel();
     await _ready;
     if (gen != _generation || _disposed) return;
+    final buffer = item.isLive ? settings.liveBuffer : 0;
+    final native = player.platform;
+    if (native is NativePlayer) {
+      await native.setProperty(
+        'cache-pause-initial',
+        buffer > 0 ? 'yes' : 'no',
+      );
+      // Also how much to collect again after running dry; 1 is mpv's default.
+      await native.setProperty('cache-pause-wait', '${math.max(buffer, 1)}');
+      if (gen != _generation || _disposed) return;
+    }
     // A server that is quiet from the start never reports buffering.
     _armStallTimer();
     await player.open(
@@ -274,7 +290,9 @@ class PlayerModel extends ChangeNotifier {
 
   void _armStallTimer() {
     _stallTimer?.cancel();
-    _stallTimer = Timer(_stallLimit, () {
+    // Filling the buffer is waiting too, but not a stall.
+    final limit = _stallLimit + Duration(seconds: settings.liveBuffer);
+    _stallTimer = Timer(limit, () {
       // Paused by the user: reconnecting would start it playing again.
       if (!player.state.playing) return;
       if (status != PlayerStatus.failed) _retry();
@@ -362,6 +380,21 @@ class PlayerModel extends ChangeNotifier {
     _muted = !_muted;
     unawaited(player.setVolume(_muted ? 0 : volume));
     notifyListeners();
+  }
+
+  /// Starts the current channel again, as the buffer fills only at the start.
+  void setLiveBuffer(int seconds) {
+    settings.change((s) => s.liveBuffer = seconds);
+    if (current?.isLive ?? false) retryNow();
+  }
+
+  static String _hwdec(bool graphicsCard) => graphicsCard ? 'auto' : 'no';
+
+  Future<void> setGraphicsDecoding(bool on) async {
+    settings.change((s) => s.graphicsDecoding = on);
+    notifyListeners();
+    final native = player.platform;
+    if (native is NativePlayer) await native.setProperty('hwdec', _hwdec(on));
   }
 
   Future<void> setDeinterlace(bool on) async {

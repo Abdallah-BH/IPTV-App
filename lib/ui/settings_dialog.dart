@@ -59,6 +59,25 @@ class SettingsDialog extends StatelessWidget {
                 ),
               ),
               _row(
+                'Live TV buffer',
+                DropdownButton<int>(
+                  key: const Key('liveBuffer'),
+                  value: player.settings.liveBuffer,
+                  underline: const SizedBox.shrink(),
+                  items: [
+                    for (final s in Settings.liveBufferChoices)
+                      DropdownMenuItem(
+                        value: s,
+                        child: Text(s == 0 ? 'Fastest start' : '$s seconds'),
+                      ),
+                  ],
+                  onChanged: (v) => player.setLiveBuffer(v ?? 0),
+                ),
+                help:
+                    'More helps with an uneven stream, but channels take '
+                    'longer to start.',
+              ),
+              _row(
                 'Picture size',
                 DropdownButton<PictureSize>(
                   value: player.settings.picture,
@@ -89,6 +108,17 @@ class SettingsDialog extends StatelessWidget {
                 help:
                     'For TV channels where fast movement shows comb-like '
                     'lines. Leave off otherwise.',
+              ),
+              _row(
+                'Decode video on the graphics card',
+                Switch(
+                  key: const Key('graphicsDecoding'),
+                  value: player.settings.graphicsDecoding,
+                  onChanged: player.setGraphicsDecoding,
+                ),
+                help:
+                    'Normally best on. Turn off if the picture freezes while '
+                    'the sound keeps playing.',
               ),
               _heading('App'),
               _row(

@@ -140,8 +140,30 @@ void main() {
     note('== live in chunks');
     expect(await freezes(16), lessThan(2), reason: 'live in chunks');
 
+    model.setLiveBuffer(5);
+    await Future<void>.delayed(const Duration(seconds: 12));
+    note('== live in chunks, 5 s buffer');
+    expect(await freezes(12), 0, reason: 'with a buffer');
+    expect(await number('demuxer-cache-duration'), greaterThan(2));
+
+    // The info panel has to notice a picture that stops while sound plays on.
+    server
+      ..chunkEvery = null
+      ..pictureGaps = true;
+    model.setLiveBuffer(0);
+    model.toggleInfo();
+    await Future<void>.delayed(const Duration(seconds: 16));
+    final shown = t
+        .widgetList<Text>(find.textContaining('longest'))
+        .map((w) => w.data!)
+        .toList();
+    note('== picture gaps: $shown');
+    expect(shown.any((s) => s.contains('last')), isTrue);
+    await model.setGraphicsDecoding(false);
+    expect(await mpv.getProperty('hwdec'), 'no');
+
     await model.stop();
     await t.pumpWidget(const SizedBox());
     await server.stop();
-  }, timeout: const Timeout(Duration(minutes: 3)));
+  }, timeout: const Timeout(Duration(minutes: 4)));
 }

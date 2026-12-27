@@ -5,9 +5,10 @@ import 'dart:convert';
 import 'dart:io' hide BytesBuilder;
 import 'dart:typed_data';
 
-const channelCount = 5000;
-const movieCount = 20000;
-const seriesCount = 3000;
+/// Set before the first request to imitate a bigger provider.
+var channelCount = 5000;
+var movieCount = 20000;
+var seriesCount = 3000;
 
 class MockServer {
   MockServer._(this._http, this._media);
@@ -23,6 +24,10 @@ class MockServer {
   /// Channel ids that always answer 404.
   final dead = <String>{};
   int openStreams = 0;
+
+  /// Live video in which the picture stops for half a second now and then
+  /// while the sound continues.
+  bool pictureGaps = false;
 
   /// When set, live video arrives in chunks this far apart, as it does from
   /// providers that relay a segmented source.
@@ -47,6 +52,13 @@ class MockServer {
         ...['-f', 'lavfi', '-i', 'sine=440:d=10'],
         ...['-c:v', 'libx264', '-preset', 'ultrafast', '-g', '25'],
         ...['-pix_fmt', 'yuv420p', '-c:a', 'ac3', '${media.path}/live.ts'],
+      ]),
+      make([
+        ...['-f', 'lavfi', '-i', 'testsrc2=s=640x360:r=25:d=10'],
+        ...['-f', 'lavfi', '-i', 'sine=440:d=10'],
+        ...['-vf', "select='gte(mod(t,5),0.5)+lt(t,1)'", '-fps_mode', 'vfr'],
+        ...['-c:v', 'libx264', '-preset', 'ultrafast', '-g', '25'],
+        ...['-pix_fmt', 'yuv420p', '-c:a', 'ac3', '${media.path}/gaps.ts'],
       ]),
       make([
         ...['-f', 'lavfi', '-i', 'testsrc=s=640x360:r=24:d=120'],
@@ -124,7 +136,8 @@ class MockServer {
       ..headers.contentType = ContentType('video', 'mp2t');
     final p = await Process.start('ffmpeg', [
       ...['-v', 'quiet', '-re', '-stream_loop', '-1'],
-      ...['-i', '${_media.path}/live.ts', '-c', 'copy', '-f', 'mpegts', '-'],
+      ...['-i', '${_media.path}/${pictureGaps ? 'gaps' : 'live'}.ts'],
+      ...['-c', 'copy', '-f', 'mpegts', '-'],
     ]);
     _encoders.add(p);
     openStreams++;

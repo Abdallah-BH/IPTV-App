@@ -69,11 +69,16 @@ void main() {
         s.volume = 40;
         s.picture = PictureSize.fill;
         s.autoNext = false;
+        s.liveBuffer = 5;
+        s.graphicsDecoding = false;
       });
     await a.flush();
     final b = Settings(file);
     await b.load();
-    expect((b.volume, b.picture, b.autoNext), (40, PictureSize.fill, false));
+    expect(
+      (b.volume, b.picture, b.autoNext, b.liveBuffer, b.graphicsDecoding),
+      (40, PictureSize.fill, false, 5, false),
+    );
     file.writeAsStringSync('{"volume": "loud", "picture": 3');
     final c = Settings(file);
     await c.load();

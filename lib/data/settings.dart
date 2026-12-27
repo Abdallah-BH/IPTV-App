@@ -20,6 +20,13 @@ class Settings extends ChangeNotifier {
   bool deinterlace = false;
   bool autoNext = true;
 
+  /// Whether the graphics card decodes video, where it can.
+  bool graphicsDecoding = true;
+
+  /// Seconds of live TV to collect before a channel starts.
+  int liveBuffer = 0;
+  static const liveBufferChoices = [0, 2, 5, 10];
+
   /// Values that are missing or unreadable keep their default.
   Future<void> load() async {
     try {
@@ -27,6 +34,10 @@ class Settings extends ChangeNotifier {
       if (j['volume'] case final num v) volume = v.toDouble().clamp(0, 100);
       if (j['deinterlace'] case final bool v) deinterlace = v;
       if (j['autoNext'] case final bool v) autoNext = v;
+      if (j['graphicsDecoding'] case final bool v) graphicsDecoding = v;
+      if (j['liveBuffer'] case final int v when liveBufferChoices.contains(v)) {
+        liveBuffer = v;
+      }
       picture = PictureSize.values.asNameMap()[j['picture']] ?? picture;
     } catch (_) {
       // First start, or a damaged file: use the defaults.
@@ -49,6 +60,8 @@ class Settings extends ChangeNotifier {
         'picture': picture.name,
         'deinterlace': deinterlace,
         'autoNext': autoNext,
+        'liveBuffer': liveBuffer,
+        'graphicsDecoding': graphicsDecoding,
       }),
     );
   }
