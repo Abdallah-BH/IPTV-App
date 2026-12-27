@@ -23,6 +23,9 @@ class MockServer {
   final dead = <String>{};
   int openStreams = 0;
 
+  /// How long the big, all-categories lists take.
+  Duration fullListDelay = Duration.zero;
+
   int get port => _http.port;
   String get url => 'http://127.0.0.1:$port';
 
@@ -79,6 +82,15 @@ class MockServer {
       final path = req.uri.pathSegments;
       log.add('${req.uri.path}?${req.uri.queryParameters['action'] ?? ''}');
       if (path.first == 'player_api.php') {
+        final q = req.uri.queryParameters;
+        if (q['category_id'] == null &&
+            const [
+              'get_live_streams',
+              'get_vod_streams',
+              'get_series',
+            ].contains(q['action'])) {
+          await Future<void>.delayed(fullListDelay);
+        }
         _api(req);
       } else if (path.first == 'img') {
         final file = File('${_media.path}/${path.last}');

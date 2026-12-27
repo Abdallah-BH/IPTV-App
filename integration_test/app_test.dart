@@ -207,10 +207,18 @@ void main() {
   });
 
   testWidgets('movies: details, tracks, seek, resume after restart', (t) async {
+    server.fullListDelay = const Duration(seconds: 2);
+    addTearDown(() => server.fullListDelay = Duration.zero);
     await signIn(t);
     await t.tap(find.text('Movies'));
     await until(t, () => has(find.text('Movie 1')), 'movies');
-    await wait(t, 500);
+    // The full list arriving must not blank what is already on screen.
+    final movies = shell(t).widget.session.catalogs[Kind.movie]!;
+    expect(movies.all, isNull);
+    for (var after = 0; after < 10; after += movies.all == null ? 0 : 1) {
+      expect(find.text('Movie 1'), findsOneWidget);
+      await t.pump(const Duration(milliseconds: 10));
+    }
     await shot(t, '6-movies');
     await t.tap(find.text('Movie 1'));
     await until(t, () => has(find.textContaining('placeholder')), 'details');
@@ -285,13 +293,22 @@ void main() {
     await t.tap(find.text('Channel 1'));
     await until(
       t,
-      () => has(find.text('This stream is not available right now.')),
+      () => has(find.textContaining('Reconnecting… try 2 of 5')),
+      'the attempt count',
+    );
+    await shot(t, '10-reconnecting');
+    await until(
+      t,
+      () => has(find.text('Channel 1 is not working right now.')),
       'the message',
       seconds: 60,
     );
+    expect(find.byTooltip('Did not work last time'), findsOneWidget);
+    await shot(t, '11-not-working');
     server.dead.clear();
     await t.tap(find.text('Try again'));
     await until(t, () => playing(t), 'playback after retry');
+    expect(find.byTooltip('Did not work last time'), findsNothing);
     await close(t);
   });
 }

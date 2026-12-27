@@ -35,6 +35,10 @@ jobs:
 
   test:
     runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [login_storage_test, app_test]
     timeout-minutes: 45
     defaults:
       run:
@@ -49,8 +53,11 @@ jobs:
       - run: flutter analyze
       - run: flutter test
       - name: Install ffmpeg for the mock server
-        run: choco install ffmpeg -y --no-progress
-      - name: Saved login works on Windows
-        run: flutter test integration_test/login_storage_test.dart -d windows
-      - name: App works on Windows
-        run: flutter test integration_test/app_test.dart -d windows
+        # The real program, not Chocolatey's launcher: stopping the launcher
+        # leaves the stream it started running.
+        run: |
+          choco install ffmpeg -y --no-progress
+          bin=$(dirname "$(find /c/ProgramData/chocolatey/lib/ffmpeg -name ffmpeg.exe | head -1)")
+          cygpath -w "$bin" >> "$GITHUB_PATH"
+      - name: Real app on Windows
+        run: flutter test integration_test/${{ matrix.suite }}.dart -d windows

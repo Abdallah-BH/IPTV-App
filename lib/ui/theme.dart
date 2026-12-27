@@ -26,6 +26,12 @@ ThemeData appTheme() {
         borderSide: BorderSide.none,
       ),
     ),
+    // Small handles: the player's sliders also have to fit a small window.
+    sliderTheme: const SliderThemeData(
+      trackHeight: 3,
+      thumbShape: RoundSliderThumbShape(enabledThumbRadius: 5),
+      overlayShape: RoundSliderOverlayShape(overlayRadius: 11),
+    ),
     tooltipTheme: const TooltipThemeData(
       waitDuration: Duration(milliseconds: 500),
     ),

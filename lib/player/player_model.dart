@@ -30,8 +30,8 @@ class PlayerModel extends ChangeNotifier {
     ];
   }
 
-  static const _maxRetries = 6;
-  static const _stallLimit = Duration(seconds: 20);
+  static const maxRetries = 5;
+  static const _stallLimit = Duration(seconds: 15);
   static const _nextDelay = 8;
 
   final XtreamApi api;
@@ -59,6 +59,12 @@ class PlayerModel extends ChangeNotifier {
 
   /// Seconds until the next episode starts, or null when not counting down.
   int? nextIn;
+
+  /// Keys of what failed every attempt; one leaves again once it plays.
+  final Set<String> notWorking = {};
+
+  /// Which reconnect attempt is under way, from 1 to [maxRetries].
+  int get attempt => _retries;
 
   late double _volume;
   bool _muted = false;
@@ -187,8 +193,9 @@ class PlayerModel extends ChangeNotifier {
       return;
     }
     _stallTimer?.cancel();
-    if (_retries >= _maxRetries) {
+    if (_retries >= maxRetries) {
       status = PlayerStatus.failed;
+      notWorking.add(current!.key);
       unawaited(player.stop());
       notifyListeners();
       return;
@@ -215,6 +222,7 @@ class PlayerModel extends ChangeNotifier {
     if (status == PlayerStatus.opening || status == PlayerStatus.reconnecting) {
       if (_retryTimer?.isActive ?? false) return;
       status = PlayerStatus.playing;
+      notWorking.remove(item.key);
       if (!player.state.buffering) _stallTimer?.cancel();
       notifyListeners();
     }

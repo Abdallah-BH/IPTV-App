@@ -327,8 +327,12 @@ class _BrowserState extends State<Browser> {
               )
             : const Center(child: CircularProgressIndicator());
     }
+    // Not through the FutureBuilder: it would show a spinner for a moment when
+    // the full list replaces a category that is already on screen.
+    final loaded = catalog.loadedCategory(selected);
+    if (loaded != null) return _list(loaded, 'This category is empty.');
     return FutureBuilder(
-      key: ValueKey((selected, catalog.all != null)),
+      key: ValueKey(selected),
       future: catalog.category(selected),
       builder: (_, snap) {
         if (snap.hasError) {
@@ -376,6 +380,7 @@ class _BrowserState extends State<Browser> {
         itemCount: items.length,
         itemBuilder: (_, i) => ChannelTile(
           item: items[i],
+          notWorking: widget.player.notWorking.contains('live:${items[i].id}'),
           playing: widget.player.current?.key == 'live:${items[i].id}',
           favorite: library.isFavorite(items[i]),
           onFavorite: () => library.toggleFavorite(items[i]),
@@ -421,6 +426,7 @@ class ChannelTile extends StatelessWidget {
     super.key,
     required this.item,
     required this.playing,
+    this.notWorking = false,
     required this.favorite,
     required this.onFavorite,
     required this.onTap,
@@ -428,6 +434,7 @@ class ChannelTile extends StatelessWidget {
 
   final Item item;
   final bool playing;
+  final bool notWorking;
   final bool favorite;
   final VoidCallback onFavorite;
   final VoidCallback onTap;
@@ -460,6 +467,15 @@ class ChannelTile extends StatelessWidget {
                 style: TextStyle(color: playing ? accent : null),
               ),
             ),
+            if (notWorking)
+              const Tooltip(
+                message: 'Did not work last time',
+                child: Icon(
+                  Icons.error_outline_rounded,
+                  size: 18,
+                  color: Color(0xFFE5A54B),
+                ),
+              ),
             IconButton(
               tooltip: favorite ? 'Remove from favorites' : 'Add to favorites',
               icon: Icon(

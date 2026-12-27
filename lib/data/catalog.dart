@@ -82,8 +82,13 @@ class Catalog extends ChangeNotifier {
     }
   }
 
+  /// A category's items without waiting, once the full list is in.
+  List<Item>? loadedCategory(String id) =>
+      all == null ? null : (_byCategory[id] ?? const []);
+
   Future<List<Item>> category(String id) {
-    if (all != null) return Future.value(_byCategory[id] ?? const []);
+    final loaded = loadedCategory(id);
+    if (loaded != null) return Future.value(loaded);
     return _single[id] ??= _api.items(kind, categoryId: id).onError((
       Object e,
       StackTrace s,

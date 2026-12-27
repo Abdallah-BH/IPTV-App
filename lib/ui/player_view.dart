@@ -148,7 +148,7 @@ class _PlayerViewState extends State<PlayerView> {
   Widget _statusLayer() {
     if (model.status == PlayerStatus.failed) {
       return Message(
-        'This stream is not available right now.',
+        '${model.current!.title} is not working right now.',
         onRetry: model.retryNow,
       );
     }
@@ -165,9 +165,12 @@ class _PlayerViewState extends State<PlayerView> {
               children: [
                 const CircularProgressIndicator(),
                 if (model.status == PlayerStatus.reconnecting)
-                  const Padding(
-                    padding: EdgeInsets.only(top: 12),
-                    child: Text('Reconnecting…'),
+                  Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: Text(
+                      'Reconnecting… try ${model.attempt} of '
+                      '${PlayerModel.maxRetries}',
+                    ),
                   ),
               ],
             ),
@@ -444,7 +447,7 @@ class _PlayerViewState extends State<PlayerView> {
           child: const Text('Speed'),
         ),
       _choice(
-        'Smooth interlaced video',
+        'Remove jagged motion lines',
         model.deinterlace,
         () => model.setDeinterlace(!model.deinterlace),
       ),
