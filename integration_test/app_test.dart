@@ -9,6 +9,7 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
+import 'package:iptv_app/api/models.dart' show Kind;
 import 'package:iptv_app/api/xtream.dart';
 import 'package:iptv_app/app.dart';
 import 'package:iptv_app/data/session.dart';
@@ -262,7 +263,16 @@ void main() {
       () => player(t).current!.id == '112' && playing(t),
       'episode 2',
     );
+    // Stopping in the credits counts as watched: the series moves on.
+    player(t).seekTo(const Duration(seconds: 116));
+    await until(
+      t,
+      () => player(t).player.state.position.inSeconds >= 116,
+      'seek to the credits',
+    );
+    final library = shell(t).widget.session.library;
     await player(t).stop();
+    expect(library.continueWatching(Kind.series).single.playable.id, '113');
     await t.pumpWidget(const SizedBox());
   });
 

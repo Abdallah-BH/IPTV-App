@@ -167,14 +167,18 @@ class PlayerModel extends ChangeNotifier {
       return;
     }
     _stallTimer?.cancel();
+    _markFinished(item);
+    if (item.kind == PlayKind.episode && hasNext) _startCountdown();
+  }
+
+  void _markFinished(Playable item) {
     library.clearProgress(item);
     final next = nextItem;
-    if (item.kind == PlayKind.episode && next != null) {
-      // Keeps the series in Continue watching, now at the next episode.
-      if (library.progressOf(next) == null) {
-        library.setProgress(next, Duration.zero, Duration.zero);
-      }
-      _startCountdown();
+    // Keeps the series in Continue watching, now at the next episode.
+    if (item.kind == PlayKind.episode &&
+        next != null &&
+        library.progressOf(next) == null) {
+      library.setProgress(next, Duration.zero, Duration.zero);
     }
   }
 
@@ -237,6 +241,8 @@ class PlayerModel extends ChangeNotifier {
   void _armStallTimer() {
     _stallTimer?.cancel();
     _stallTimer = Timer(_stallLimit, () {
+      // Paused by the user: reconnecting would start it playing again.
+      if (!player.state.playing) return;
       if (status != PlayerStatus.failed) _retry();
     });
   }
@@ -249,6 +255,8 @@ class PlayerModel extends ChangeNotifier {
     _lastSaved = DateTime.now();
     if (_lastPosition.inMilliseconds < total.inMilliseconds * 0.95) {
       library.setProgress(item, _lastPosition, total);
+    } else {
+      _markFinished(item); // Only the credits are left.
     }
   }
 
