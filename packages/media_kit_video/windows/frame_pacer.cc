@@ -12,7 +12,7 @@
 #endif
 
 namespace {
-constexpr size_t kMaxHistory = 3 * 20000;
+constexpr size_t kMaxHistory = 5 * 20000;
 }
 
 FramePacer::FramePacer() {
@@ -53,13 +53,16 @@ int64_t FramePacer::ScreenPosition() {
   }
   LARGE_INTEGER count;
   ::QueryPerformanceCounter(&count);
-  // The last vertical blank it knows of may also lie ahead.
-  const auto since = static_cast<double>(
-      static_cast<int64_t>(count.QuadPart) -
-      static_cast<int64_t>(info.qpcVBlank));
-  return static_cast<int64_t>(info.cRefresh) * 1000 +
-         std::llround(since * 1000.0 /
-                      static_cast<double>(info.qpcRefreshPeriod));
+  const auto period = static_cast<double>(info.qpcRefreshPeriod);
+  const auto blank = static_cast<int64_t>(info.qpcVBlank);
+  if (last_blank_ != 0) {
+    blanks_ += std::llround(static_cast<double>(blank - last_blank_) / period);
+  }
+  last_blank_ = blank;
+  // The vertical blank it knows of may also lie ahead.
+  return 1000000 + blanks_ * 1000 +
+         std::llround((static_cast<int64_t>(count.QuadPart) - blank) * 1000.0 /
+                      period);
 }
 
 bool FramePacer::UpdateRefreshRate() {
@@ -93,10 +96,19 @@ double FramePacer::refresh_rate() {
   return 1e9 / static_cast<double>(interval_);
 }
 
+void FramePacer::FrameDrawn() {
+  const int64_t now = Now();
+  std::lock_guard<std::mutex> lock(mutex_);
+  frame_ += 1;
+  meant_ = slots_;
+  const int64_t since = now - grid_;
+  drawn_ = (since % interval_ + interval_) % interval_ * 1000 / interval_;
+}
+
 void FramePacer::FramePickedUp() {
   const int64_t now = Now();
-  const int64_t screen = ScreenPosition();
   std::lock_guard<std::mutex> lock(mutex_);
+  const int64_t screen = ScreenPosition();
   if (grid_ == 0) {
     grid_ = now;
   } else {
@@ -111,6 +123,8 @@ void FramePacer::FramePickedUp() {
     history_.push_back(refresh_);
     history_.push_back(frame_);
     history_.push_back(screen);
+    history_.push_back(meant_);
+    history_.push_back(drawn_);
   }
 }
 
@@ -140,6 +154,7 @@ void FramePacer::WaitForSlot() {
       slot = now + interval_;
     }
     last_slot_ = slot;
+    slots_ += 1;
   }
   const int64_t wait = slot - Now();
   if (wait <= 0 || timer_ == nullptr) {

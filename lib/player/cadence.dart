@@ -1,27 +1,31 @@
 /// How evenly video frames reached the screen.
 ///
-/// [shown] holds three numbers each time a frame was picked up: the refresh by
+/// [shown] holds five numbers each time a frame was picked up: the refresh by
 /// Flutter's clock, the frame, and the refresh of the real screen in
-/// thousandths (-1 if unknown). Frames cannot always last equally long, as 50
+/// thousandths (-1 if unknown), the refresh for which the player meant it, and
+/// when it was drawn. Frames cannot always last equally long, as 50
 /// of them do not fit 60 refreshes, but their pattern should repeat.
 class Cadence {
   factory Cadence(List<int> shown) {
     final flutter = <int>[]; // At which refresh each new frame appeared.
     final screen = <int>[];
+    final meant = <int>[];
     var skipped = 0;
     int? last;
-    for (var i = 0; i + 2 < shown.length; i += 3) {
+    for (var i = 0; i + 4 < shown.length; i += 5) {
       final frame = shown[i + 1];
       if (frame == last) continue;
       if (last != null && frame > last + 1) skipped += frame - last - 1;
       last = frame;
       flutter.add(shown[i]);
+      meant.add(shown[i + 3]);
       if (shown[i + 2] >= 0) screen.add(shown[i + 2]);
     }
     final known = screen.length == flutter.length && screen.length > 1;
     return Cadence._(
       flutter.length,
       skipped,
+      _breaks(meant),
       _breaks(flutter),
       known ? _breaks([for (final s in screen) s ~/ 1000]) : const [],
       known
@@ -34,6 +38,7 @@ class Cadence {
   const Cadence._(
     this.frames,
     this.skipped,
+    this.unevenPlan,
     this.uneven,
     this.unevenOnScreen,
     this.slide,
@@ -44,6 +49,9 @@ class Cadence {
 
   /// Frames that never reached the screen.
   final int skipped;
+
+  /// The frames that break the pattern already in the plan of the player.
+  final List<int> unevenPlan;
 
   /// The frames that break the pattern, by Flutter's clock.
   final List<int> uneven;
@@ -75,6 +83,7 @@ class Cadence {
 
   @override
   String toString() =>
-      '$frames frames, skipped $skipped, uneven ${uneven.length}, '
+      '$frames frames, skipped $skipped, uneven ${uneven.length} '
+      '(planned ${unevenPlan.length}), '
       'on screen ${unevenOnScreen.length}, slide ${slide.toStringAsFixed(2)}';
 }

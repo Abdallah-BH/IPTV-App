@@ -9,6 +9,8 @@ void main() {
       (f * 6 / 5).ceil() + (f == late ? 1 : 0),
       f,
       (f * 6 / 5).ceil() * 1000 + f * drift + 500,
+      (f * 6 / 5).ceil(),
+      0,
     ],
   ];
 
@@ -24,7 +26,7 @@ void main() {
   });
 
   test('frames that never reached the screen are counted', () {
-    final list = shown()..removeRange(150, 153);
+    final list = shown()..removeRange(250, 255);
     expect(Cadence(list).skipped, 1);
   });
 

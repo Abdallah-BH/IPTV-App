@@ -10,7 +10,6 @@
 
 #include <Windows.h>
 
-#include <atomic>
 #include <cstdint>
 #include <mutex>
 #include <vector>
@@ -29,7 +28,7 @@ class FramePacer {
   double refresh_rate();
 
   // A new video frame, not a repeated one, has been drawn.
-  void FrameDrawn() { frame_ += 1; }
+  void FrameDrawn();
 
   // Flutter picked up the frame that was drawn last.
   void FramePickedUp();
@@ -38,14 +37,15 @@ class FramePacer {
   // each. Drawing starts then, and so ends well before the next one.
   void WaitForSlot();
 
-  // Since the last call, three numbers for every pick-up: the refresh by
+  // Since the last call, five numbers for every pick-up: the refresh by
   // Flutter's clock, the frame, and the refresh of the actual screen in
-  // thousandths, or -1 if unknown.
+  // thousandths, or -1 if unknown; then the refresh for which mpv meant the
+  // frame, and when it was drawn, in thousandths of a refresh after a pick-up.
   std::vector<int64_t> TakeHistory();
 
  private:
   static int64_t Now();
-  static int64_t ScreenPosition();
+  int64_t ScreenPosition();
 
   std::mutex mutex_;
   HANDLE timer_ = nullptr;
@@ -53,7 +53,12 @@ class FramePacer {
   int64_t grid_ = 0;             // Time of a pick-up, smoothed.
   int64_t last_slot_ = 0;
   int64_t refresh_ = 0;
-  std::atomic<int64_t> frame_ = 0;
+  int64_t frame_ = 0;
+  int64_t slots_ = 0;
+  int64_t meant_ = 0;
+  int64_t drawn_ = 0;
+  int64_t last_blank_ = 0;
+  int64_t blanks_ = 0;
   std::vector<int64_t> history_;
 };
 
