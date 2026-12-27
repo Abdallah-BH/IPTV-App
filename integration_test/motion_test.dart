@@ -59,8 +59,14 @@ void main() {
       const live = Playable(kind: PlayKind.live, id: '1', title: 'Channel');
       final mpv = model.player.platform as NativePlayer;
 
-      await model.takeCadence();
-      final (rate, _) = await model.takeCadence();
+      // The rate is only known once something plays.
+      await model.play(live);
+      var rate = 0.0;
+      for (var i = 0; rate == 0 && i < 60; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 500));
+        (rate, _) = await model.takeCadence();
+      }
+      expect(rate, greaterThan(20));
       final uneven = <String, int>{};
       for (final (name, fps, smooth) in [
         ('exact half', rate / 2, true),
