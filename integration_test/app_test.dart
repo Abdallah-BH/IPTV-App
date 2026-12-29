@@ -232,8 +232,13 @@ void main() {
     final fourK = find.textContaining('UK: Channel 41 ⁴ᴷ');
     expect(fourK, findsOneWidget);
     await t.tap(find.textContaining('Channel 41 FHD'));
-    await until(t, () => playing(t), 'the other version');
-    expect(player(t).current!.title, 'Channel 41 FHD');
+    await until(
+      t,
+      () => player(t).current!.title == 'Channel 41 FHD',
+      'the other version',
+    );
+    await until(t, () => playing(t), 'the other version to play');
+    expect(server.log.where((l) => l.startsWith('/live/')), hasLength(2));
     expect(fourK, findsNothing);
 
     // Next still goes on from where the channel was in its category.
