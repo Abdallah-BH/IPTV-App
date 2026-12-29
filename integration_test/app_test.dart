@@ -224,11 +224,24 @@ void main() {
     // All of it from memory: the channel was never opened again.
     expect(server.log.where((l) => l.startsWith('/live/')), hasLength(1));
 
+    // Another version of the channel, picked from the picture.
+    await hover();
+    await t.tap(find.byKey(const Key('versions')));
+    await wait(t, 400);
+    await shot(t, '16-versions');
+    final fourK = find.textContaining('UK: Channel 41 ⁴ᴷ');
+    expect(fourK, findsOneWidget);
+    await t.tap(find.textContaining('Channel 41 FHD'));
+    await until(t, () => playing(t), 'the other version');
+    expect(player(t).current!.title, 'Channel 41 FHD');
+    expect(fourK, findsNothing);
+
+    // Next still goes on from where the channel was in its category.
     server.dropOnce.add('81');
     await key(LogicalKeyboardKey.pageDown);
     expect(player(t).current!.id, '81');
     int opens() => server.log.where((l) => l.startsWith('/live/')).length;
-    await until(t, () => opens() >= 3, 'a reconnect');
+    await until(t, () => opens() >= 4, 'a reconnect');
     await until(t, () => playing(t), 'playback after the drop');
     expect(server.openStreams, 1);
 

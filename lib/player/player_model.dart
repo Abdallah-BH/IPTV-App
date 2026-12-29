@@ -177,6 +177,18 @@ class PlayerModel extends ChangeNotifier {
     await player.setVolume(volume);
   }
 
+  /// Goes from the current channel to another version of it, which takes its
+  /// place among the channels that next and previous step through.
+  Future<void> switchTo(Playable version) {
+    final at = _index;
+    return play(
+      version,
+      queue: at < 0 || queue.any((e) => e.key == version.key)
+          ? null
+          : ([...queue]..[at] = version),
+    );
+  }
+
   /// Plays [item]. [queue] is what next/previous step through.
   Future<void> play(
     Playable item, {

@@ -248,6 +248,16 @@ class MockServer {
                   'stream_icon': '$url/img/${i % 6}.png',
                   'category_id': '${(i - 1) % 40 + 1}',
                 },
+              for (final (i, name) in [
+                'Channel 41 FHD',
+                'UK: Channel 41 ⁴ᴷ',
+              ].indexed)
+                {
+                  'stream_id': 900001 + i,
+                  'name': name,
+                  'stream_icon': '',
+                  'category_id': '${i + 2}',
+                },
             ]),
             'get_vod_streams' => only([
               for (var i = 1; i <= movieCount; i++)

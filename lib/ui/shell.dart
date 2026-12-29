@@ -12,6 +12,7 @@ import 'package:window_manager/legacy.dart';
 import '../api/models.dart';
 import '../data/session.dart';
 import '../data/updater.dart';
+import '../data/versions.dart';
 import '../player/player_model.dart';
 import '../player/stutter_log.dart';
 import 'browser.dart';
@@ -48,6 +49,7 @@ class ShellState extends State<Shell> with WindowListener {
   final _search = {for (final k in Kind.values) k: FocusNode()};
   final _window = AppWindow();
   final _updater = Updater();
+  late final _versions = Versions(widget.session.catalogs[Kind.live]!, player);
   bool _updateLater = false;
   Kind _kind = Kind.live;
   ViewMode mode = ViewMode.docked;
@@ -73,6 +75,7 @@ class ShellState extends State<Shell> with WindowListener {
     unawaited(windowManager.setPreventClose(false));
     _focus.dispose();
     _updater.dispose();
+    _versions.dispose();
     for (final f in _search.values) {
       f.dispose();
     }
@@ -131,6 +134,12 @@ class ShellState extends State<Shell> with WindowListener {
     unawaited(player.play(p, queue: queue, fromStart: fromStart));
     _focus.requestFocus();
     if (!p.isLive && mode == ViewMode.docked) setMode(ViewMode.theatre);
+  }
+
+  void _switchTo(Item version) {
+    widget.session.library.addRecent(version);
+    unawaited(player.switchTo(Playable.fromItem(version)));
+    _focus.requestFocus();
   }
 
   void _close() {
@@ -338,6 +347,8 @@ class ShellState extends State<Shell> with WindowListener {
             child: PlayerView(
               key: _playerKey,
               player: player,
+              versions: _versions,
+              onVersion: _switchTo,
               mode: mode,
               channelList: _channelList,
               onMode: toggleMode,

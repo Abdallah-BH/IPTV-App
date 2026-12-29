@@ -6,7 +6,9 @@ import 'package:media_kit/media_kit.dart' hide Playable;
 import 'package:media_kit_video/media_kit_video.dart';
 import 'package:window_manager/legacy.dart';
 
+import '../api/models.dart';
 import '../data/settings.dart';
+import '../data/versions.dart';
 import '../player/player_model.dart';
 import 'common.dart';
 import 'playback_info.dart';
@@ -19,6 +21,8 @@ class PlayerView extends StatefulWidget {
   const PlayerView({
     super.key,
     required this.player,
+    required this.versions,
+    required this.onVersion,
     required this.mode,
     required this.channelList,
     required this.onMode,
@@ -28,6 +32,8 @@ class PlayerView extends StatefulWidget {
   });
 
   final PlayerModel player;
+  final Versions versions;
+  final ValueChanged<Item> onVersion;
   final ViewMode mode;
   final bool channelList;
   final ValueChanged<ViewMode> onMode;
@@ -78,7 +84,7 @@ class _PlayerViewState extends State<PlayerView> {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: Listenable.merge([model, model.settings]),
+    listenable: Listenable.merge([model, model.settings, widget.versions]),
     builder: (context, _) =>
         LayoutBuilder(builder: (context, box) => _build(context, box.maxWidth)),
   );
@@ -245,6 +251,7 @@ class _PlayerViewState extends State<PlayerView> {
               ],
             ),
           ),
+          if (now.isLive && !mini) _versions(now),
           if (large && now.isLive)
             IconButton(
               tooltip: 'Channel list (L)',
@@ -258,6 +265,54 @@ class _PlayerViewState extends State<PlayerView> {
           ),
         ],
       ),
+    );
+  }
+
+  Widget _versions(Playable now) {
+    final list = widget.versions.list;
+    return MenuAnchor(
+      onOpen: () => _menu(true),
+      onClose: () => _menu(false),
+      builder: (_, controller, _) => IconButton(
+        key: const Key('versions'),
+        tooltip: list.isEmpty
+            ? 'No other versions of this channel'
+            : 'Other versions of this channel',
+        icon: const Icon(Icons.swap_horiz_rounded),
+        onPressed: list.isEmpty
+            ? null
+            : () => controller.isOpen ? controller.close() : controller.open(),
+      ),
+      menuChildren: [
+        for (final v in list)
+          MenuItemButton(
+            leadingIcon: Icon(
+              Icons.check,
+              size: 16,
+              color: v.item.id == now.id ? accent : Colors.transparent,
+            ),
+            onPressed: () {
+              if (v.item.id != now.id) widget.onVersion(v.item);
+            },
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 420),
+              child: Text.rich(
+                TextSpan(
+                  text: v.item.name,
+                  children: [
+                    if (v.category.isNotEmpty)
+                      TextSpan(
+                        text: '   ${v.category}',
+                        style: const TextStyle(color: muted, fontSize: 12),
+                      ),
+                  ],
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ),
+      ],
     );
   }
 
